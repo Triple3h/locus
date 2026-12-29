@@ -5,10 +5,13 @@ import path from "node:path";
 import { WikiEngine } from "../src/core/engine.js";
 import { installAntigravity } from "../src/installer/antigravity.js";
 import {
+  CODEX_MARKETPLACE_NAME,
+  CODEX_PLUGIN_SELECTOR,
   installCodex,
   mergeCodexHooksJson,
   mergeCodexMcpToml,
   removeCodexHooksJson,
+  removeCodexMcpToml,
 } from "../src/installer/codex.js";
 import { runDoctor } from "../src/installer/doctor.js";
 import { installQoder } from "../src/installer/qoder.js";
@@ -137,6 +140,12 @@ command = "/usr/local/bin/node_repl"
     expect(updated.changed).toBe(true);
     expect(updated.content.match(/\[mcp_servers\.wiki_mem\]/g)?.length).toBe(1);
     expect(updated.content).toContain('command = "/opt/wiki-mem"');
+
+    const removed = removeCodexMcpToml(updated.content);
+    expect(removed.changed).toBe(true);
+    expect(removed.content).not.toContain("[mcp_servers.wiki_mem]");
+    expect(removed.content).toContain("[mcp_servers.magpie]");
+    expect(removed.content).toContain("[mcp_servers.node_repl]");
   });
 });
 
@@ -221,20 +230,28 @@ describe("harness bundle generators, isolated install & doctor", () => {
     expect(qoderPluginJson.keywords).toContain("mcp-app");
     expect(qoderPluginJson.mcpServers).toBe("./.mcp.json");
 
-    // 3. Codex full isolated install
+    // 3. Codex full isolated install (fallback when codex CLI is absent)
     const codex = installCodex({
       binaryPath: binPath,
       repoRoot,
       bundleDir: path.join(distDir, "codex"),
       homeDir,
       wikiDir,
+      codexBin: "nonexistent-codex-bin",
     });
+    expect(codex.mode).toBe("legacy-standalone");
     expect(codex.hooksChanged).toBe(true);
     expect(codex.hooksBackupPath).toBeTruthy();
     expect(fs.existsSync(codex.hooksBackupPath!)).toBe(true);
     expect(codex.configTomlChanged).toBe(true);
     expect(codex.configTomlBackupPath).toBeTruthy();
     expect(fs.existsSync(codex.skillPath!)).toBe(true);
+    expect(
+      fs.existsSync(path.join(wikiDir, "codex-marketplace", ".agents", "plugins", "marketplace.json")),
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(wikiDir, "codex-marketplace", "plugins", "wiki-mem", ".mcp.json")),
+    ).toBe(true);
 
     // 4. Doctor checks isolated homeDir
     const doc = runDoctor({ rootDir: wikiDir, homeDir, qoderBin: "nonexistent-qoder-bin" });
@@ -244,5 +261,78 @@ describe("harness bundle generators, isolated install & doctor", () => {
     expect(byComp.antigravity).toBe("ok");
     expect(byComp.codex).toBe("ok");
     expect(byComp.qoder).toBe("warn");
+  });
+
+  test("installs Codex as a native plugin via codex CLI and cleans up legacy standalone MCP/Skill", () => {
+    const root = makeTempDir();
+    const homeDir = path.join(root, "home");
+    const wikiDir = path.join(homeDir, ".wiki-mem");
+    const binPath = makeFakeBinary(root);
+    const repoRoot = path.resolve(import.meta.dir, "..");
+    new WikiEngine(wikiDir).init();
+
+    // Seed legacy standalone Codex MCP + Skill
+    fs.mkdirSync(path.join(homeDir, ".codex", "skills", "wiki-mem"), { recursive: true });
+    fs.writeFileSync(
+      path.join(homeDir, ".codex", "skills", "wiki-mem", "SKILL.md"),
+      "legacy skill",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(homeDir, ".codex", "config.toml"),
+      `[mcp_servers.magpie]\nurl = "http://localhost"\n\n[mcp_servers.wiki_mem]\ncommand = "/old/wiki-mem"\nargs = ["mcp"]\n`,
+      "utf8",
+    );
+
+    // Fake `codex` CLI simulating `plugin marketplace add`, `plugin remove`, and `plugin add`
+    const fakeCodex = path.join(root, "fake-codex");
+    fs.writeFileSync(
+      fakeCodex,
+      `#!/bin/sh
+if [ "$1" = "plugin" ] && [ "$2" = "--help" ]; then
+  exit 0
+fi
+if [ "$1" = "plugin" ] && [ "$2" = "marketplace" ] && [ "$3" = "add" ]; then
+  printf '\\n[marketplaces.${CODEX_MARKETPLACE_NAME}]\\nsource_type = "local"\\nsource = "%s"\\n' "$4" >> "$CODEX_HOME/config.toml"
+  exit 0
+fi
+if [ "$1" = "plugin" ] && [ "$2" = "remove" ]; then
+  exit 0
+fi
+if [ "$1" = "plugin" ] && [ "$2" = "add" ]; then
+  mkdir -p "$CODEX_HOME/plugins/cache/${CODEX_MARKETPLACE_NAME}/wiki-mem/0.2.0"
+  printf '\\n[plugins."${CODEX_PLUGIN_SELECTOR}"]\\nenabled = true\\n' >> "$CODEX_HOME/config.toml"
+  exit 0
+fi
+exit 1
+`,
+      "utf8",
+    );
+    fs.chmodSync(fakeCodex, 0o755);
+
+    const res = installCodex({
+      binaryPath: binPath,
+      repoRoot,
+      homeDir,
+      wikiDir,
+      codexBin: fakeCodex,
+    });
+    expect(res.mode).toBe("native-plugin");
+    expect(res.pluginSelector).toBe(CODEX_PLUGIN_SELECTOR);
+    expect(res.legacyCleaned).toEqual({
+      removedStandaloneMcp: true,
+      removedStandaloneSkill: true,
+    });
+    expect(fs.existsSync(path.join(homeDir, ".codex", "skills", "wiki-mem"))).toBe(false);
+
+    const toml = fs.readFileSync(path.join(homeDir, ".codex", "config.toml"), "utf8");
+    expect(toml).toContain("[mcp_servers.magpie]");
+    expect(toml).not.toContain("[mcp_servers.wiki_mem]");
+    expect(toml).toContain(`[plugins."${CODEX_PLUGIN_SELECTOR}"]`);
+
+    const doctor = runDoctor({ rootDir: wikiDir, homeDir, qoderBin: "nonexistent-qoder-bin" });
+    const codexCheck = doctor.checks.find((c) => c.component === "codex");
+    expect(codexCheck?.status).toBe("ok");
+    expect(codexCheck?.detail).toContain("Native plugin");
   });
 });

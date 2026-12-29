@@ -110,10 +110,11 @@ verified_at: 2026-12-29
 - **默认软上限**：`facts/` ≤ 20 篇，`wiki/` ≤ 60 篇，单篇建议 ≤ 120 行（可在 `~/.wiki-mem/config.json` 调整）。
 - **写入守卫**：调用 `mem_upsert` 超出软上限或超过单篇行数建议时，工具返回值会显式附带 `warning` 字段，提示 Agent 优先合并旧页或提醒用户运行一次 `Lint`。
 - **定期 Lint**：由 `wiki-mem lint` CLI 或 Skill 指令触发，扫描：
-  1. 超过 `stale_days`（默认 90 天）未验证的 `wiki/` 条目；
+  1. 超过 `stale_days`（默认 90 天）未验证的 `wiki/` 条目，以及缺失合法 `verified_at` 的页面；
   2. 缺少 `invalidate_when` 或 `summary` 的不规范页面；
   3. 标题/标签高度重叠的疑似重复页；
-  4. 孤立的 `[[wikilink]]` 断链。
+  4. 孤立的 `[[wikilink]]` 断链；
+  5. 规模达到 5 篇以上时，既无 `triggers` 又无任何 `[[wikilink]]` 关联的孤岛 `wiki/` 页（`ORPHAN_WIKI`，`info` 级）。
 
 ---
 
@@ -137,11 +138,12 @@ MCP 层**零 LLM 调用**，仅提供 5 个原子、可审计的工具（工具�
 1. **`mem_index(kind?: "fact" | "wiki" | "all")`**
    - 返回当前精简目录（`path`、`title`、`summary`、`tags`），用于按需浏览。
 2. **`mem_get(path: string)`**
-   - 读取单篇 Markdown 原文（严格限制在 `~/.wiki-mem/` 目录内，防路径穿越）。
+   - 读取单篇 Markdown 原文及其当前内容摘要 `revision`（严格限制在 `~/.wiki-mem/` 目录内，防路径穿越）。
 3. **`mem_search(query: string, kind?: "fact" | "wiki" | "all", limit?: number)`**
    - 基于本地 SQLite FTS5 的 BM25 混合关键词检索，返回匹配片段与路径。
-4. **`mem_upsert(path: string, title: string, summary: string, content: string, meta?: object)`**
-   - 写入或覆写 Markdown 页面，自动规范化 frontmatter、刷新 `index.md`、重建该文件 FTS5 索引、追加 `log.md`，并执行容量守卫检查。
+4. **`mem_upsert(path: string, title: string, summary: string, content: string, expected_revision?: string, meta?: object)`**
+   - 原子写入或合并 Markdown 页面，自动规范化 frontmatter、刷新 `index.md`、重建该文件 FTS5 索引、追加 `log.md`，并执行容量与内容大幅缩水守卫检查。
+   - 支持可选 `expected_revision`（来自 `mem_get` 的摘要或新建时的 `"absent"`）防止陈旧覆写；更新已有 `wiki/` 页时不传 `meta.verified_at` 将保留原有验证日期，避免纯文字修改掩盖过期检查。
 5. **`mem_delete(path: string, reason: string)`**
    - 删除过期/废弃页面（或移入 `.trash/` 保留 30 天可恢复），同步更新 `index.md`、`log.md` 与 FTS5 索引。
 
@@ -151,8 +153,9 @@ MCP 层**零 LLM 调用**，仅提供 5 个原子、可审计的工具（工具�
 
 三个 Harness 插件打包同一份 `SKILL.md`，只负责教模型**“使用纪律”**：
 - **Query 纪律**：遇到环境配置、内网源、跨项目疑难杂症时，先调 `mem_index` / `mem_search`，再 `mem_get` 按需读取；常规编码与新架构设计不主动查旧经验。
-- **Ingest 纪律**：仅在用户明确要求“记一下 / 录入 wiki”，或确认某坑满足“2 次法则”且用户同意时调用 `mem_upsert`；写入前必须先查是否存在同类页面，**优先更新合并而非新建碎片**。
-- **Lint 纪律**：当用户要求“清理/整理记忆”时，读取 `mem_index` 与 `wiki-mem lint` 报告，给出待删除/合并清单，经用户确认后执行 `mem_upsert` / `mem_delete`。
+- **Discover 纪律**：解决非显而易见、有实证且可跨项目复用的暗坑（或发现本机环境事实、旧记忆冲突）后，在汇报结尾轻提议 1 次（未获用户同意前不额外调用写工具，常规任务保持静默）。
+- **Ingest 纪律**：仅在用户明确要求“记一下 / 录入 wiki”或同意提议后调用 `mem_upsert`；更新已有页前必须先 `mem_get` 读取原文与 `revision`，合并新旧内容并传入 `expected_revision`，仅在实际复核时刷新 `verified_at`。
+- **Lint 纪律**：当用户要求“清理/整理记忆”时，读取 `mem_index` 与 `wiki-mem lint` 报告，给出待验证、合并、补链接/触发器与删除清单，经用户确认后执行 `mem_upsert` / `mem_delete`。
 
 ---
 

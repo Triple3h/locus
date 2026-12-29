@@ -3,10 +3,15 @@ import { evaluateUpsertGuardrails } from "./guardrails.js";
 import { appendLog, FtsIndex, regenerateIndexMd } from "./indexer.js";
 import { runLint } from "./lint.js";
 import {
+  emptyTrashDir,
   getDoc,
+  getTrashItem,
   initStore,
   listDocs,
+  listTrashItems,
+  purgeTrashFile,
   readAllowedFile,
+  restoreTrashFile,
   softDeleteDocFile,
   writeDocFile,
 } from "./store.js";
@@ -14,7 +19,10 @@ import type {
   DeleteResult,
   LintReport,
   QueryKind,
+  RestoreTrashResult,
   SearchResult,
+  TrashItem,
+  TrashItemDetail,
   UpsertInput,
   UpsertResult,
   WikiDoc,
@@ -60,7 +68,7 @@ export class WikiEngine {
     return getDoc(this.rootDir, relPath);
   }
 
-  readFile(relPath: string): { path: string; content: string } | null {
+  readFile(relPath: string): { path: string; content: string; revision: string } | null {
     return readAllowedFile(this.rootDir, relPath);
   }
 
@@ -69,7 +77,7 @@ export class WikiEngine {
   }
 
   upsert(input: UpsertInput): UpsertResult {
-    const { doc, action } = writeDocFile(this.rootDir, input);
+    const { doc, action, previousDoc } = writeDocFile(this.rootDir, input);
     const allDocs = listDocs(this.rootDir, "all");
     const config = loadConfig(this.rootDir);
 
@@ -83,7 +91,7 @@ export class WikiEngine {
       `action=${action}`,
     );
 
-    const warnings = evaluateUpsertGuardrails(doc, allDocs, config, action);
+    const warnings = evaluateUpsertGuardrails(doc, allDocs, config, action, previousDoc);
     return { doc, action, warnings };
   }
 
@@ -100,6 +108,76 @@ export class WikiEngine {
       source,
       `reason=${result.reason}; trash=${result.trashPath}`,
     );
+    return result;
+  }
+
+  listTrash(now?: Date): TrashItem[] {
+    const config = loadConfig(this.rootDir);
+    return listTrashItems(this.rootDir, config.trashRetentionDays, now);
+  }
+
+  getTrash(trashPath: string, now?: Date): TrashItemDetail | null {
+    const config = loadConfig(this.rootDir);
+    return getTrashItem(this.rootDir, trashPath, config.trashRetentionDays, now);
+  }
+
+  restoreTrash(
+    trashPath: string,
+    options: {
+      targetPath?: string;
+      overwrite?: boolean;
+      renameOnConflict?: boolean;
+      source?: string;
+    } = {},
+  ): RestoreTrashResult {
+    const result = restoreTrashFile(this.rootDir, trashPath, options);
+    const allDocs = listDocs(this.rootDir, "all");
+
+    regenerateIndexMd(this.rootDir, allDocs);
+    this.fts.upsertDoc(result.doc);
+    appendLog(
+      this.rootDir,
+      "restore",
+      result.restoredPath,
+      options.source ?? "cli",
+      `from=${result.trashPath}${result.overwritten ? "; overwritten=true" : ""}`,
+    );
+    return result;
+  }
+
+  purgeTrash(
+    trashPath: string,
+    source = "cli",
+  ): { trashPath: string; originalPath: string } {
+    const result = purgeTrashFile(this.rootDir, trashPath);
+    appendLog(
+      this.rootDir,
+      "purge",
+      result.originalPath,
+      source,
+      `trash=${result.trashPath}`,
+    );
+    return result;
+  }
+
+  emptyTrash(
+    options: { expiredOnly?: boolean; source?: string; now?: Date } = {},
+  ): { removed: number; paths: string[] } {
+    const config = loadConfig(this.rootDir);
+    const result = emptyTrashDir(this.rootDir, {
+      expiredOnly: options.expiredOnly,
+      retentionDays: config.trashRetentionDays,
+      now: options.now,
+    });
+    if (result.removed > 0) {
+      appendLog(
+        this.rootDir,
+        "purge",
+        ".trash/",
+        options.source ?? "cli",
+        `mode=${options.expiredOnly ? "expired" : "all"}; removed=${result.removed}`,
+      );
+    }
     return result;
   }
 

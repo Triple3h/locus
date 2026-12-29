@@ -41,16 +41,23 @@ function extractWikiLinks(body: string): string[] {
   return links;
 }
 
-function buildLinkResolutionSet(docs: WikiDoc[]): Set<string> {
-  const targets = new Set<string>();
+function buildLinkResolutionMap(docs: WikiDoc[]): Map<string, string> {
+  const map = new Map<string, string>();
   for (const doc of docs) {
-    targets.add(doc.id.toLowerCase());
-    targets.add(doc.path.toLowerCase());
-    targets.add(doc.path.replace(/\.md$/i, "").toLowerCase());
-    targets.add(path.basename(doc.path, ".md").toLowerCase());
-    targets.add(doc.title.trim().toLowerCase());
+    const keys = [
+      doc.id.toLowerCase(),
+      doc.path.toLowerCase(),
+      doc.path.replace(/\.md$/i, "").toLowerCase(),
+      path.basename(doc.path, ".md").toLowerCase(),
+      doc.title.trim().toLowerCase(),
+    ];
+    for (const key of keys) {
+      if (key && !map.has(key)) {
+        map.set(key, doc.path);
+      }
+    }
   }
-  return targets;
+  return map;
 }
 
 export function runLint(
@@ -102,7 +109,9 @@ export function runLint(
   }
 
   // 3. Per-document hygiene, staleness, regex validation, and broken [[wikilinks]]
-  const linkSet = buildLinkResolutionSet(docs);
+  const linkMap = buildLinkResolutionMap(docs);
+  const inboundCount = new Map<string, number>();
+  const outboundCount = new Map<string, number>();
   const staleCutoffMs = now.getTime() - config.staleDays * 24 * 60 * 60 * 1000;
 
   for (const doc of docs) {
@@ -134,16 +143,20 @@ export function runLint(
         });
       }
 
-      const refDateStr = doc.verifiedAt ?? doc.updatedAt;
-      const refMs = parseDateMs(refDateStr);
-      if (refMs === null) {
+      const verifiedMs = parseDateMs(doc.verifiedAt);
+      const updatedMs = parseDateMs(doc.updatedAt);
+      if (verifiedMs === null) {
         issues.push({
           code: "MISSING_VERIFIED_DATE",
           severity: "warn",
           path: doc.path,
-          message: `${doc.path}: missing valid 'verified_at' or 'updated_at' (YYYY-MM-DD).`,
+          message: `${doc.path}: missing valid 'verified_at' (YYYY-MM-DD).`,
         });
-      } else if (refMs < staleCutoffMs) {
+      }
+
+      const refDateStr = verifiedMs !== null ? doc.verifiedAt : doc.updatedAt;
+      const refMs = verifiedMs ?? updatedMs;
+      if (refMs !== null && refMs < staleCutoffMs) {
         const ageDays = Math.floor((now.getTime() - refMs) / (24 * 60 * 60 * 1000));
         issues.push({
           code: "STALE_WIKI",
@@ -170,16 +183,37 @@ export function runLint(
       }
     }
 
-    // Check [[wikilinks]]
+    // Check [[wikilinks]] and track graph connectivity
     const links = extractWikiLinks(doc.body);
     for (const target of links) {
       const normalized = target.replace(/\.md$/i, "").toLowerCase();
-      if (!linkSet.has(target.toLowerCase()) && !linkSet.has(normalized)) {
+      const resolvedPath = linkMap.get(target.toLowerCase()) ?? linkMap.get(normalized);
+      if (!resolvedPath) {
         issues.push({
           code: "BROKEN_WIKILINK",
           severity: "warn",
           path: doc.path,
           message: `${doc.path}: broken wikilink '[[${target}]]'.`,
+        });
+      } else if (resolvedPath !== doc.path) {
+        outboundCount.set(doc.path, (outboundCount.get(doc.path) ?? 0) + 1);
+        inboundCount.set(resolvedPath, (inboundCount.get(resolvedPath) ?? 0) + 1);
+      }
+    }
+  }
+
+  // 3b. Orphan wiki pages (info only when Vault has >= 5 wiki pages)
+  if (wikis.length >= 5) {
+    for (const doc of wikis) {
+      const hasTriggers = Boolean(doc.triggers);
+      const inbound = inboundCount.get(doc.path) ?? 0;
+      const outbound = outboundCount.get(doc.path) ?? 0;
+      if (!hasTriggers && inbound === 0 && outbound === 0) {
+        issues.push({
+          code: "ORPHAN_WIKI",
+          severity: "info",
+          path: doc.path,
+          message: `${doc.path}: orphan wiki page (no triggers and no [[wikilink]] connections). Consider adding triggers or linking from related pages.`,
         });
       }
     }

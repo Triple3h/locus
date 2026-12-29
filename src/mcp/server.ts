@@ -13,7 +13,7 @@ import {
 } from "./ui-app.js";
 
 const SERVER_NAME = "wiki-mem";
-const SERVER_VERSION = "0.1.0";
+const SERVER_VERSION = "0.2.0";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2025-11-25",
   "2025-06-18",
@@ -24,9 +24,9 @@ const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INSTRUCTIONS =
   "WikiMem (wiki-mem) is a local-first Markdown Memory Vault (~/.wiki-mem/) of Fact Cards (facts/) and Wiki Pages (wiki/). " +
-  "Follow progressive disclosure: call mem_index or mem_search before mem_get. " +
-  "Curate, do not hoard: only call mem_upsert when the user asks to save/update memory or approves recording a 2-times-verified cross-project lesson; " +
-  "always check existing entries first and prefer merging over creating fragments. Never store temporary session handoff state here.";
+  "Follow progressive disclosure: call mem_index or mem_search before mem_get, and skip memory lookups during routine single-repo coding. " +
+  "Proactive discovery: after resolving and verifying a non-obvious, reusable cross-project pitfall (or uncovering a stable local env fact or a contradiction with existing memory), briefly suggest saving or updating it once at the end of your reply without calling write tools first; skip routine changes, guesses, temporary workarounds, and repo-specific rules. " +
+  "Curate safely: only call mem_upsert when the user asks or approves; check mem_index/mem_search first, call mem_get before updating an existing page to merge content and pass expected_revision, and only set meta.verified_at on updates when you actually re-verified the lesson. Never store temporary session handoff state here.";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -81,7 +81,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_get",
     description:
-      "Read a single Markdown document from the local WikiMem Vault (facts/, wiki/, raw/, index.md, or log.md). Path traversal outside the Vault is blocked.",
+      "Read a single Markdown document from the local WikiMem Vault (facts/, wiki/, raw/, index.md, or log.md) along with its current revision hash. Path traversal outside the Vault is blocked.",
     inputSchema: {
       type: "object",
       properties: {
@@ -135,7 +135,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_upsert",
     description:
-      "Create or merge a Fact Card (facts/*.md) or Wiki Page (wiki/*.md). Normalizes frontmatter, syncs index.md, log.md, and FTS5, and returns guardrail warnings. Always check mem_index/mem_search first and prefer merging.",
+      "Create or merge a Fact Card (facts/*.md) or Wiki Page (wiki/*.md). Normalizes frontmatter, syncs index.md, log.md, and FTS5, and returns guardrail warnings. Always check mem_index/mem_search first; before updating an existing page, call mem_get to merge cleanly and pass expected_revision.",
     inputSchema: {
       type: "object",
       properties: {
@@ -155,6 +155,11 @@ export const MCP_TOOLS = [
         content: {
           type: "string",
           description: "Markdown body content (without YAML frontmatter).",
+        },
+        expected_revision: {
+          type: "string",
+          description:
+            "Optional optimistic-concurrency revision hash from mem_get (or 'absent' when creating a brand-new file). Rejects stale overwrites when provided.",
         },
         meta: {
           type: "object",
@@ -191,7 +196,8 @@ export const MCP_TOOLS = [
             },
             verified_at: {
               type: "string",
-              description: "ISO date YYYY-MM-DD when last verified.",
+              description:
+                "ISO date YYYY-MM-DD when last verified. Defaults to today on new wiki/ pages; omit on formatting/wording edits to preserve the existing verified_at date.",
             },
             updated_at: {
               type: "string",
@@ -346,7 +352,8 @@ export class WikiMcpServer {
     this.engine = new WikiEngine(rootDir);
     this.defaultSource = defaultSource;
     this.explicitEnableUi = options.enableUi;
-    this.negotiatedUi = options.enableUi ?? defaultSource === "antigravity";
+    this.negotiatedUi =
+      options.enableUi ?? (defaultSource === "antigravity" || defaultSource === "codex");
   }
 
   private get enableUi(): boolean {
@@ -582,12 +589,14 @@ export class WikiMcpServer {
               "Required arguments for mem_upsert: 'path', 'title', 'summary', 'content'.",
             );
           }
+          const expectedRevision = asString(args.expected_revision);
           const meta = parseUpsertMeta(args.meta, this.defaultSource);
           const result = this.engine.upsert({
             path: relPath,
             title,
             summary,
             content,
+            expectedRevision,
             meta,
           });
           return okToolResult({
@@ -595,6 +604,7 @@ export class WikiMcpServer {
             path: result.doc.path,
             id: result.doc.id,
             kind: result.doc.kind,
+            revision: result.doc.revision,
             lineCount: result.doc.lineCount,
             warnings: result.warnings,
           });

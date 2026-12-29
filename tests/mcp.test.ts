@@ -261,7 +261,7 @@ describe("MCP server protocol & 5-tool contract", () => {
     expect(agyMeta.entrypoints.map((e) => e.type)).toEqual(["global", "aux_pane"]);
 
     const appOnlyTools = tools.filter((t) => t.name.startsWith("ui_"));
-    expect(appOnlyTools.length).toBe(7);
+    expect(appOnlyTools.length).toBe(11);
     for (const t of appOnlyTools) {
       expect(t._meta?.ui).toEqual({ visibility: ["app"] });
     }
@@ -331,9 +331,92 @@ describe("MCP server protocol & 5-tool contract", () => {
       },
     });
     const delStructured = (delResp?.result as {
-      structuredContent: { snapshot: { counts: { facts: number } } };
+      structuredContent: {
+        deleted: { trashPath: string };
+        snapshot: {
+          counts: { facts: number };
+          trashItems: Array<{ trashPath: string; originalPath: string; reason?: string }>;
+        };
+      };
     }).structuredContent;
     expect(delStructured.snapshot.counts.facts).toBe(0);
+    expect(delStructured.snapshot.trashItems).toHaveLength(1);
+    expect(delStructured.snapshot.trashItems[0]?.originalPath).toBe("facts/docker.md");
+    expect(delStructured.snapshot.trashItems[0]?.reason).toBe("cleanup test");
+
+    // 6. Inspect and restore from Trash via app-only tools, syncing index/FTS5/log
+    const trashPath = delStructured.deleted.trashPath;
+    const trashGetResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 10,
+      method: "tools/call",
+      params: { name: "ui_trash_get", arguments: { trashPath } },
+    });
+    const trashGetStructured = (trashGetResp?.result as {
+      structuredContent: { title: string; body: string; reason?: string };
+    }).structuredContent;
+    expect(trashGetStructured.title).toBe("Internal Docker Registry");
+    expect(trashGetStructured.body).toContain("registry.corp.local");
+    expect(trashGetStructured.reason).toBe("cleanup test");
+
+    const restoreResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 11,
+      method: "tools/call",
+      params: { name: "ui_trash_restore", arguments: { trashPath } },
+    });
+    const restoreStructured = (restoreResp?.result as {
+      structuredContent: {
+        restored: { restoredPath: string };
+        snapshot: {
+          counts: { facts: number };
+          trashItems: unknown[];
+          recentLog: Array<{ action?: string }>;
+        };
+      };
+    }).structuredContent;
+    expect(restoreStructured.restored.restoredPath).toBe("facts/docker.md");
+    expect(restoreStructured.snapshot.counts.facts).toBe(1);
+    expect(restoreStructured.snapshot.trashItems).toHaveLength(0);
+    expect(restoreStructured.snapshot.recentLog[0]?.action).toBe("restore");
+
+    // Search works again after restore
+    const searchAfterRestore = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 12,
+      method: "tools/call",
+      params: { name: "ui_vault_search", arguments: { query: "Docker" } },
+    });
+    const searchStructured = (searchAfterRestore?.result as {
+      structuredContent: { results: Array<{ path: string }> };
+    }).structuredContent;
+    expect(searchStructured.results[0]?.path).toBe("facts/docker.md");
+
+    // Delete again and empty trash permanently
+    server.handleMessage({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: {
+        name: "ui_doc_delete",
+        arguments: { path: "facts/docker.md", reason: "retire permanently" },
+      },
+    });
+    const emptyResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 14,
+      method: "tools/call",
+      params: { name: "ui_trash_empty", arguments: { expiredOnly: false } },
+    });
+    const emptyStructured = (emptyResp?.result as {
+      structuredContent: {
+        removed: number;
+        snapshot: { trashItems: unknown[]; recentLog: Array<{ action?: string }> };
+      };
+    }).structuredContent;
+    expect(emptyStructured.removed).toBe(1);
+    expect(emptyStructured.snapshot.trashItems).toHaveLength(0);
+    expect(emptyStructured.snapshot.recentLog[0]?.action).toBe("purge");
   });
 
   test("Qoder Desktop dynamically negotiates MCP Apps via initialize capability while Qoder CLI stays 5-tool lean", () => {
@@ -402,5 +485,179 @@ describe("MCP server protocol & 5-tool contract", () => {
       availableDisplayModes: ["fullscreen"],
       preferredDisplayMode: "fullscreen",
     });
+  });
+
+  test("mem_get returns revision and mem_upsert enforces expected_revision, preserves verified_at, and warns on large content shrinkage", () => {
+    const root = makeTempDir();
+    const server = new WikiMcpServer(root, "codex");
+
+    const initResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26" },
+    });
+    const instructions = (initResp?.result as { instructions?: string }).instructions ?? "";
+    expect(instructions).toContain("Proactive discovery");
+    expect(instructions).toContain("expected_revision");
+
+    const longBody = Array.from({ length: 12 }, (_, i) => `- Detail line ${i + 1}`).join("\n");
+    const createResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "mem_upsert",
+        arguments: {
+          path: "wiki/gradle-cache.md",
+          title: "Gradle Cache Pitfall",
+          summary: "Clear stale build cache after plugin upgrade",
+          content: longBody,
+          expected_revision: "absent",
+          meta: {
+            invalidate_when: "Gradle >= 9.2",
+            verified_at: "2026-07-10",
+          },
+        },
+      },
+    });
+    const created = JSON.parse(
+      (createResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    );
+    expect(created.action).toBe("created");
+    expect(created.revision).toMatch(/^[0-9a-f]{12}$/);
+
+    // mem_get returns matching revision
+    const getResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "mem_get", arguments: { path: "wiki/gradle-cache.md" } },
+    });
+    const got = JSON.parse(
+      (getResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    );
+    expect(got.revision).toBe(created.revision);
+
+    // Wrong expected_revision is rejected with isError=true
+    const conflictResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: {
+        name: "mem_upsert",
+        arguments: {
+          path: "wiki/gradle-cache.md",
+          title: "Gradle Cache Pitfall",
+          summary: "Overwrite",
+          content: "Oops",
+          expected_revision: "000000000000",
+        },
+      },
+    });
+    expect((conflictResp?.result as { isError?: boolean }).isError).toBe(true);
+    expect(
+      (conflictResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ).toContain("Revision conflict");
+
+    // Shrinking 12 lines down to 3 lines emits SIGNIFICANT_CONTENT_REMOVAL and preserves verified_at
+    const shrinkResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: {
+        name: "mem_upsert",
+        arguments: {
+          path: "wiki/gradle-cache.md",
+          title: "Gradle Cache Pitfall",
+          summary: "Shortened summary",
+          content: "Line 1\nLine 2\nLine 3",
+          expected_revision: got.revision,
+        },
+      },
+    });
+    const shrunk = JSON.parse(
+      (shrinkResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    );
+    expect(shrunk.action).toBe("updated");
+    expect(shrunk.warnings.map((w: { code: string }) => w.code)).toContain(
+      "SIGNIFICANT_CONTENT_REMOVAL",
+    );
+
+    const afterGet = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "tools/call",
+      params: { name: "mem_get", arguments: { path: "wiki/gradle-cache.md" } },
+    });
+    const afterText = JSON.parse(
+      (afterGet?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ).content as string;
+    expect(afterText).toContain("verified_at: 2026-07-10");
+  });
+
+  test("Codex enables MCP App Vault UI by default with SEP-1865 and OpenAI metadata, and supports --no-ui opt-out", () => {
+    const root = makeTempDir();
+    const server = new WikiMcpServer(root, "codex");
+
+    const initResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18" },
+    });
+    const caps = (initResp?.result as { capabilities: Record<string, unknown> }).capabilities;
+    expect(caps.resources).toBeDefined();
+
+    const listResp = server.handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const tools = (
+      listResp?.result as {
+        tools: Array<{
+          name: string;
+          icons?: Array<{ theme: string }>;
+          _meta?: Record<string, unknown>;
+        }>;
+      }
+    ).tools;
+    const vaultTool = tools.find((t) => t.name === "mem_vault");
+    expect(vaultTool).toBeDefined();
+    expect(vaultTool?.icons?.map((i) => i.theme)).toEqual(["light", "dark"]);
+    expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://wiki-mem/vault.html" });
+    expect(vaultTool?._meta?.["ui/resourceUri"]).toBe("ui://wiki-mem/vault.html");
+    expect(vaultTool?._meta?.["openai/outputTemplate"]).toBe("ui://wiki-mem/vault.html");
+    expect(vaultTool?._meta?.["com.google.antigravity/ui"]).toBeUndefined();
+
+    const appOnlyTools = tools.filter((t) => t.name.startsWith("ui_"));
+    expect(appOnlyTools.length).toBe(11);
+    for (const t of appOnlyTools) {
+      expect(t._meta?.["openai/visibility"]).toBe("private");
+    }
+
+    const readResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "resources/read",
+      params: { uri: "ui://wiki-mem/vault.html" },
+    });
+    const html = (
+      readResp?.result as { contents: Array<{ mimeType: string; text: string }> }
+    ).contents[0];
+    expect(html?.mimeType).toBe("text/html;profile=mcp-app");
+    expect(html?.text).toContain("<!doctype html>");
+
+    // Explicit opt-out (--no-ui) keeps 5-tool lean mode
+    const leanServer = new WikiMcpServer(root, "codex", { enableUi: false });
+    const leanTools = (
+      leanServer.handleMessage({ jsonrpc: "2.0", id: 4, method: "tools/list" })?.result as {
+        tools: Array<{ name: string }>;
+      }
+    ).tools;
+    expect(leanTools.map((t) => t.name)).toEqual([
+      "mem_index",
+      "mem_get",
+      "mem_search",
+      "mem_upsert",
+      "mem_delete",
+    ]);
   });
 });

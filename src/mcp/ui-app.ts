@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { loadConfig, updateConfig } from "../core/config.js";
 import type { WikiEngine } from "../core/engine.js";
 import { appendLog } from "../core/indexer.js";
-import { assertReadablePath, listRawFiles } from "../core/store.js";
+import { assertReadablePath, listRawFiles, TrashConflictError } from "../core/store.js";
 import type {
   DocKind,
   FactTriggers,
@@ -110,6 +110,28 @@ export function getUiToolsForSource(source: string): ReadonlyArray<Record<string
       ...appOnlyTools,
     ];
   }
+  if (source === "codex") {
+    return [
+      {
+        ...vaultTool,
+        icons: VAULT_TOOL_ICONS,
+        _meta: {
+          ui: {
+            resourceUri: VAULT_UI_URI,
+          },
+          "ui/resourceUri": VAULT_UI_URI,
+          "openai/outputTemplate": VAULT_UI_URI,
+        },
+      },
+      ...appOnlyTools.map((tool) => ({
+        ...tool,
+        _meta: {
+          ...tool._meta,
+          "openai/visibility": "private",
+        },
+      })),
+    ];
+  }
   return [
     {
       ...vaultTool,
@@ -148,7 +170,7 @@ export const MCP_UI_TOOLS = [
         },
         tab: {
           type: "string",
-          enum: ["browse", "lint", "log"],
+          enum: ["browse", "lint", "log", "trash"],
           description: "Optional initial tab.",
         },
       },
@@ -225,6 +247,7 @@ export const MCP_UI_TOOLS = [
         title: { type: "string" },
         summary: { type: "string" },
         content: { type: "string" },
+        expected_revision: { type: "string" },
         meta: {
           type: "object",
           properties: {
@@ -354,6 +377,100 @@ export const MCP_UI_TOOLS = [
       },
     },
   },
+  {
+    name: "ui_trash_get",
+    title: "Get Trash Item",
+    description: "App-only tool: load full preview content and metadata of a soft-deleted item in .trash/.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        trashPath: { type: "string" },
+      },
+      required: ["trashPath"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "ui_trash_restore",
+    title: "Restore Trash Item",
+    description: "App-only tool: restore a soft-deleted item from .trash/ back into facts/ or wiki/ and sync index/FTS5/log.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        trashPath: { type: "string" },
+        targetPath: { type: "string" },
+        overwrite: { type: "boolean" },
+        renameOnConflict: { type: "boolean" },
+      },
+      required: ["trashPath"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "ui_trash_delete",
+    title: "Purge Trash Item",
+    description: "App-only tool: permanently delete a single item from .trash/.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        trashPath: { type: "string" },
+      },
+      required: ["trashPath"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  {
+    name: "ui_trash_empty",
+    title: "Empty or Prune Trash",
+    description: "App-only tool: permanently remove all or expired items from .trash/.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        expiredOnly: { type: "boolean" },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
 ] as const;
 
 const UI_TOOL_NAMES = new Set<string>(MCP_UI_TOOLS.map((t) => t.name));
@@ -400,6 +517,7 @@ function summarizeDoc(doc: WikiDoc) {
     invalidateWhen: doc.invalidateWhen ?? null,
     verifiedAt: doc.verifiedAt ?? null,
     updatedAt: doc.updatedAt ?? null,
+    revision: doc.revision,
     lineCount: doc.lineCount,
     mtimeMs: doc.mtimeMs,
   };
@@ -445,13 +563,34 @@ function readRecentLogEntries(rootDir: string, limit = 60): ParsedLogEntry[] {
     });
 }
 
+function readTrashReasonMap(rootDir: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const logPath = path.join(rootDir, "log.md");
+  if (!fs.existsSync(logPath)) {
+    return map;
+  }
+  const lines = fs.readFileSync(logPath, "utf8").split("\n");
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith("[") || !trimmed.includes(" delete | ")) {
+      continue;
+    }
+    const trashMatch = trimmed.match(/trash=(\.trash\/[^\s;|]+)/);
+    const reasonMatch = trimmed.match(/reason=([^;|]+)/);
+    if (trashMatch?.[1] && reasonMatch?.[1]) {
+      map.set(trashMatch[1].trim(), reasonMatch[1].trim());
+    }
+  }
+  return map;
+}
+
 export function buildVaultSnapshot(
   engine: WikiEngine,
   initialState?: {
     path?: string;
     kind?: QueryKind;
     query?: string;
-    tab?: "browse" | "lint" | "log";
+    tab?: "browse" | "lint" | "log" | "trash";
   },
 ): Record<string, unknown> {
   const rootDir = engine.rootDir;
@@ -459,6 +598,13 @@ export function buildVaultSnapshot(
   const config = loadConfig(rootDir);
   const docs = initialized ? engine.list("all") : [];
   const rawFiles = initialized ? listRawFiles(rootDir) : [];
+  const reasonMap = initialized ? readTrashReasonMap(rootDir) : new Map<string, string>();
+  const trashItems = initialized
+    ? engine.listTrash().map((item) => ({
+        ...item,
+        reason: reasonMap.get(item.trashPath),
+      }))
+    : [];
   const lint = initialized
     ? engine.lint()
     : {
@@ -486,6 +632,7 @@ export function buildVaultSnapshot(
     limits: lint.limits,
     docs: docs.map(summarizeDoc),
     rawFiles,
+    trashItems,
     lint,
     recentLog,
     initialState: initialState ?? {},
@@ -553,8 +700,10 @@ export function callUiTool(
     switch (name) {
       case "mem_vault": {
         const tabRaw = asString(args.tab);
-        const tab: "browse" | "lint" | "log" | undefined =
-          tabRaw === "browse" || tabRaw === "lint" || tabRaw === "log" ? tabRaw : undefined;
+        const tab: "browse" | "lint" | "log" | "trash" | undefined =
+          tabRaw === "browse" || tabRaw === "lint" || tabRaw === "log" || tabRaw === "trash"
+            ? tabRaw
+            : undefined;
         const snapshot = buildVaultSnapshot(engine, {
           path: asString(args.path),
           kind: args.kind !== undefined ? parseQueryKind(args.kind) : undefined,
@@ -627,12 +776,14 @@ export function callUiTool(
         if (!fs.existsSync(engine.rootDir)) {
           engine.init({ source: `${defaultSource}-ui` });
         }
+        const expectedRevision = asString(args.expected_revision);
         const meta = parseUiUpsertMeta(args.meta, `${defaultSource}-ui`);
         const result = engine.upsert({
           path: relPath,
           title,
           summary,
           content,
+          expectedRevision,
           meta,
         });
         const absPath = path.resolve(engine.rootDir, result.doc.path);
@@ -719,6 +870,91 @@ export function callUiTool(
           config,
           snapshot: buildVaultSnapshot(engine),
         });
+      }
+
+      case "ui_trash_get": {
+        const trashPath = asString(args.trashPath);
+        if (!trashPath) {
+          return errorResult("Missing required argument 'trashPath'.");
+        }
+        const item = engine.getTrash(trashPath);
+        if (!item) {
+          return errorResult(`Trash item not found: ${trashPath}`);
+        }
+        const reasonMap = readTrashReasonMap(engine.rootDir);
+        const payload = {
+          ...item,
+          reason: reasonMap.get(item.trashPath),
+        };
+        return okStructured(item.raw, payload);
+      }
+
+      case "ui_trash_restore": {
+        const trashPath = asString(args.trashPath);
+        if (!trashPath) {
+          return errorResult("Missing required argument 'trashPath'.");
+        }
+        try {
+          const restored = engine.restoreTrash(trashPath, {
+            targetPath: asString(args.targetPath),
+            overwrite: args.overwrite === true,
+            renameOnConflict: args.renameOnConflict === true,
+            source: `${defaultSource}-ui`,
+          });
+          const payload = {
+            restored: {
+              trashPath: restored.trashPath,
+              restoredPath: restored.restoredPath,
+              overwritten: restored.overwritten,
+              doc: summarizeDoc(restored.doc),
+            },
+            snapshot: buildVaultSnapshot(engine),
+          };
+          return okStructured(
+            `Restored ${restored.trashPath} -> ${restored.restoredPath}`,
+            payload,
+          );
+        } catch (err) {
+          if (err instanceof TrashConflictError) {
+            return okStructured(`Restore conflict: ${err.targetPath} already exists`, {
+              conflict: true,
+              targetPath: err.targetPath,
+              snapshot: buildVaultSnapshot(engine),
+            });
+          }
+          throw err;
+        }
+      }
+
+      case "ui_trash_delete": {
+        const trashPath = asString(args.trashPath);
+        if (!trashPath) {
+          return errorResult("Missing required argument 'trashPath'.");
+        }
+        const purged = engine.purgeTrash(trashPath, `${defaultSource}-ui`);
+        const payload = {
+          purged,
+          snapshot: buildVaultSnapshot(engine),
+        };
+        return okStructured(`Permanently deleted ${purged.trashPath}`, payload);
+      }
+
+      case "ui_trash_empty": {
+        const expiredOnly = args.expiredOnly === true;
+        const result = engine.emptyTrash({
+          expiredOnly,
+          source: `${defaultSource}-ui`,
+        });
+        const payload = {
+          expiredOnly,
+          removed: result.removed,
+          paths: result.paths,
+          snapshot: buildVaultSnapshot(engine),
+        };
+        return okStructured(
+          `Removed ${result.removed} ${expiredOnly ? "expired " : ""}trash item(s)`,
+          payload,
+        );
       }
 
       default: {

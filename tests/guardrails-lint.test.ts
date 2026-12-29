@@ -125,4 +125,69 @@ describe("guardrails & lint", () => {
     expect(fixed.issues.map((i) => i.code)).toContain("INDEX_REBUILT");
     expect(fixed.issues.map((i) => i.code)).not.toContain("INDEX_DRIFT");
   });
+
+  test("lint flags missing verified_at even when updated_at exists, and reports orphan wiki pages at >= 5 docs", () => {
+    const root = makeTempDir();
+    const engine = new WikiEngine(root);
+    engine.init();
+
+    // 1. Page with triggers (not orphan)
+    engine.upsert({
+      path: "wiki/triggered.md",
+      title: "Triggered Lesson",
+      summary: "Has dep trigger",
+      content: "Trigger-backed lesson.",
+      meta: {
+        invalidate_when: "Upgrade >= 2.0",
+        verified_at: "2026-12-20",
+        triggers: { deps: ["demo-lib"] },
+      },
+    });
+
+    // 2 & 3. Two mutually linked pages (neither is orphan)
+    engine.upsert({
+      path: "wiki/linked-a.md",
+      title: "Linked A",
+      summary: "Links to B",
+      content: "See [[linked-b]] for follow-up.",
+      meta: { invalidate_when: "Upgrade >= 2.0", verified_at: "2026-12-20" },
+    });
+    engine.upsert({
+      path: "wiki/linked-b.md",
+      title: "Linked B",
+      summary: "Inbound link from A",
+      content: "Referenced by A.",
+      meta: { invalidate_when: "Upgrade >= 2.0", verified_at: "2026-12-20" },
+    });
+
+    // 4. Orphan page (no triggers, no links)
+    engine.upsert({
+      path: "wiki/orphan-note.md",
+      title: "Orphan Note",
+      summary: "Isolated lesson",
+      content: "No triggers and no links.",
+      meta: { invalidate_when: "Upgrade >= 2.0", verified_at: "2026-12-20" },
+    });
+
+    // 5. Wiki missing verified_at (only has fresh updated_at) + also orphan
+    fs.writeFileSync(
+      path.join(root, "wiki", "no-verified.md"),
+      `---\nid: no-verified\nkind: wiki\ntitle: No Verified Date\nsummary: Missing verified_at\ninvalidate_when: Upgrade >= 2.0\nupdated_at: 2026-12-28\n---\n\nBody without verified_at.\n`,
+      "utf8",
+    );
+    engine.rebuildIndex();
+
+    const report = engine.lint({ now: new Date("2026-12-29T00:00:00Z") });
+    expect(report.ok).toBe(true); // warnings & info do not fail ok
+
+    const missingVerified = report.issues.filter((i) => i.code === "MISSING_VERIFIED_DATE");
+    expect(missingVerified.map((i) => i.path)).toEqual(["wiki/no-verified.md"]);
+
+    const orphans = report.issues.filter((i) => i.code === "ORPHAN_WIKI");
+    expect(orphans.every((i) => i.severity === "info")).toBe(true);
+    expect(orphans.map((i) => i.path).sort()).toEqual([
+      "wiki/no-verified.md",
+      "wiki/orphan-note.md",
+    ]);
+  });
 });

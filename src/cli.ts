@@ -11,7 +11,7 @@ import { runDoctor } from "./installer/doctor.js";
 import { installQoder } from "./installer/qoder.js";
 import { WikiMcpServer } from "./mcp/server.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const HELP_TEXT = `WikiMem (wiki-mem) v${VERSION}
 The local-first, anti-bloat memory layer for coding agents.
@@ -401,13 +401,29 @@ function main(): void {
             console.log(`  qoder installed: ok`);
           }
           if (r.hooksPath) {
+            if (r.mode === "native-plugin") {
+              console.log(
+                `  codex plugin: ${String(r.pluginSelector)} (marketplace=${String(r.marketplaceDir)})`,
+              );
+            }
             console.log(
-              `  codex hooks: ${String(r.hooksPath)} (changed=${String(r.hooksChanged)}, backup=${String(r.hooksBackupPath ?? "none")})`,
+              `  codex hooks:  ${String(r.hooksPath)} (changed=${String(r.hooksChanged)}, backup=${String(r.hooksBackupPath ?? "none")})`,
             );
-            console.log(
-              `  codex mcp:   ${String(r.configTomlPath)} (changed=${String(r.configTomlChanged)}, backup=${String(r.configTomlBackupPath ?? "none")})`,
-            );
-            console.log(`  codex skill: ${String(r.skillPath)}`);
+            if (r.mode === "native-plugin") {
+              const cleaned = r.legacyCleaned as
+                | { removedStandaloneMcp?: boolean; removedStandaloneSkill?: boolean }
+                | undefined;
+              if (cleaned?.removedStandaloneMcp || cleaned?.removedStandaloneSkill) {
+                console.log(
+                  `  codex clean:  removed legacy standalone mcp=${String(cleaned.removedStandaloneMcp)}, skill=${String(cleaned.removedStandaloneSkill)}`,
+                );
+              }
+            } else {
+              console.log(
+                `  codex mcp:    ${String(r.configTomlPath)} (changed=${String(r.configTomlChanged)}, backup=${String(r.configTomlBackupPath ?? "none")})`,
+              );
+              console.log(`  codex skill:  ${String(r.skillPath)}`);
+            }
           }
         }
       }

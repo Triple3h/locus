@@ -9,13 +9,13 @@
 | 维度 | Qoder（CLI + Desktop） | Codex（Desktop） | Antigravity（Desktop） |
 | :--- | :--- | :--- | :--- |
 | **插件清单路径** | `.qoder-plugin/plugin.json` | `.codex-plugin/plugin.json` | 根目录 `plugin.json`（严格顶层字段白名单） |
-| **本地安装位置** | `qoder plugins install <dir>`（缓存于 `~/.qoder/plugins/`） | `~/.codex/plugins/` + `~/.codex/hooks.json` | `~/.gemini/config/plugins/wiki-mem/` |
-| **MCP 配置文件** | `.mcp.json` | 插件内 MCP 声明或 `config.toml` | `mcp_config.json` |
+| **本地安装位置** | `qoder plugins install <dir>`（缓存于 `~/.qoder/plugins/`） | `~/.wiki-mem/codex-marketplace/` + `codex plugin add wiki-mem@wiki-mem-local`（缓存于 `~/.codex/plugins/cache/wiki-mem-local/wiki-mem/`）+ `~/.codex/hooks.json` | `~/.gemini/config/plugins/wiki-mem/` |
+| **MCP 配置文件** | `.mcp.json` | 插件内 `.mcp.json`（由 `plugin.json` `mcpServers` 引用） | `mcp_config.json` |
 | **Hook 配置文件** | `hooks/hooks.json` | `~/.codex/hooks.json`（需与现有 Hook 无损合并） | `hooks.json`（插件内置，自动与全局合并） |
 | **Skill 目录** | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` |
 | **插件根目录环境变量** | `${QODER_PLUGIN_ROOT}` | 建议使用绝对路径或 `$PATH` 中的 `wiki-mem` | `PLUGIN_ROOT` / `PLUGIN_DATA`（Hook CWD 即插件根目录） |
 | **Phase 1 接入事件** | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` |
-| **原生可视化入口（MCP Apps）** | Qoder Desktop 自动协商 `io.modelcontextprotocol/ui` → `qoder/ui` 全局左侧栏入口（More `…` → WikiMem，可钉住）；Qoder CLI 保持 5 工具零膨胀 | 暂未启用（预留 SEP-1865 自动协商） | `com.google.antigravity/ui`（左侧栏 `global` + 辅助栏 `aux_pane`） |
+| **原生可视化入口（MCP Apps）** | Qoder Desktop 自动协商 `io.modelcontextprotocol/ui` → `qoder/ui` 全局左侧栏入口（More `…` → WikiMem，可钉住）；Qoder CLI 保持 5 工具零膨胀 | 默认启用 MCP App UI（暴露 `ui://wiki-mem/vault.html`、SEP-1865 `ui.resourceUri` 与 `openai/outputTemplate`，可用 `--no-ui` 关闭） | `com.google.antigravity/ui`（左侧栏 `global` + 辅助栏 `aux_pane`） |
 
 ---
 

@@ -816,6 +816,22 @@ textarea:focus-visible {
   color: var(--g-ink-secondary);
 }
 
+.pill-warn {
+  background: var(--g-amber-soft);
+  color: var(--g-amber-ink);
+}
+
+.pill-danger {
+  background: var(--g-red-soft);
+  color: var(--g-red-ink);
+}
+
+.pill-neutral {
+  background: var(--g-surface);
+  color: var(--g-ink-secondary);
+  border: 1px solid var(--g-outline-subtle);
+}
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -963,6 +979,48 @@ textarea:focus-visible {
   border: 1px solid var(--g-outline);
   background: var(--g-surface);
   color: var(--g-ink);
+}
+
+.g-conflict-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: 16px 0;
+  border-radius: var(--g-radius-card);
+  background: var(--g-amber-soft);
+  color: var(--g-amber-ink);
+  flex-wrap: wrap;
+}
+
+.g-conflict-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.g-trash-note {
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--g-ink-muted);
+  background: var(--g-surface-container);
+  border-bottom: 1px solid var(--g-outline-subtle);
+  flex-shrink: 0;
+}
+
+.g-trash-confirm-strip {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  background: var(--g-red-soft);
+  color: var(--g-red-ink);
+  border-bottom: 1px solid var(--g-outline-subtle);
+  flex-shrink: 0;
 }
 
 /* Editorial Markdown Prose */
@@ -1596,6 +1654,11 @@ textarea:focus-visible {
 .g-activity-avatar.delete {
   background: var(--g-red-soft);
   color: var(--g-red-ink);
+}
+
+.g-activity-avatar.restore {
+  background: var(--g-blue-soft);
+  color: var(--g-blue-ink);
 }
 
 .g-activity-avatar.rebuild {

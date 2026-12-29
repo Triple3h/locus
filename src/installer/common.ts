@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const PLUGIN_VERSION = "0.1.0";
+export const PLUGIN_VERSION = "0.2.0";
 
 export const DEFAULT_SKILL_MD = `---
 name: wiki-mem

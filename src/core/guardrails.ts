@@ -98,11 +98,20 @@ export function findSimilarDocs(target: WikiDoc, candidates: WikiDoc[]): WikiDoc
   return similar;
 }
 
+function countBodyLines(body: string): number {
+  const trimmed = body.trim();
+  if (!trimmed) {
+    return 0;
+  }
+  return trimmed.replace(/\r\n/g, "\n").split("\n").length;
+}
+
 export function evaluateUpsertGuardrails(
   doc: WikiDoc,
   allDocs: WikiDoc[],
   config: WikiConfig,
   action: "created" | "updated",
+  previousDoc?: WikiDoc | null,
 ): GuardrailWarning[] {
   const warnings: GuardrailWarning[] = [];
 
@@ -151,6 +160,17 @@ export function evaluateUpsertGuardrails(
         code: "POSSIBLE_DUPLICATE",
         message: `${doc.path} closely overlaps with existing page(s): ${similar.map((s) => s.path).join(", ")}. Consider merging instead of creating a separate fragment.`,
         relatedPaths: similar.map((s) => s.path),
+      });
+    }
+  }
+
+  if (action === "updated" && previousDoc) {
+    const prevBodyLines = countBodyLines(previousDoc.body);
+    const nextBodyLines = countBodyLines(doc.body);
+    if (prevBodyLines >= 10 && nextBodyLines < prevBodyLines * 0.6) {
+      warnings.push({
+        code: "SIGNIFICANT_CONTENT_REMOVAL",
+        message: `${doc.path} shrank from ${prevBodyLines} to ${nextBodyLines} body lines. Confirm no valid sections were accidentally overwritten; merge from mem_get instead of replacing.`,
       });
     }
   }

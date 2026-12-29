@@ -1,6 +1,6 @@
 {
   "name": "wiki-mem",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lean, auditable, anti-bloat cross-harness agent memory backed by local Markdown wiki and deterministic facts.",
   "type": "module",
   "private": true,

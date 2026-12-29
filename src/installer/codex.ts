@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +13,9 @@ import {
   writeTextFile,
 } from "./common.js";
 
+export const CODEX_MARKETPLACE_NAME = "wiki-mem-local";
+export const CODEX_PLUGIN_SELECTOR = `wiki-mem@${CODEX_MARKETPLACE_NAME}`;
+
 export interface CodexInstallOptions {
   binaryPath?: string;
   repoRoot?: string;
@@ -19,11 +23,15 @@ export interface CodexInstallOptions {
   bundleOnly?: boolean;
   homeDir?: string;
   wikiDir?: string;
+  codexBin?: string;
 }
 
 export interface CodexInstallResult {
   harness: "codex";
+  mode?: "native-plugin" | "legacy-standalone";
   bundleDir?: string;
+  marketplaceDir?: string;
+  pluginSelector?: string;
   installedBinaryPath?: string;
   skillPath?: string;
   hooksPath?: string;
@@ -32,6 +40,10 @@ export interface CodexInstallResult {
   configTomlPath?: string;
   configTomlChanged?: boolean;
   configTomlBackupPath?: string | null;
+  legacyCleaned?: {
+    removedStandaloneMcp: boolean;
+    removedStandaloneSkill: boolean;
+  };
   files: string[];
 }
 
@@ -204,47 +216,211 @@ export function mergeCodexMcpToml(
   };
 }
 
+export function removeCodexMcpToml(existingRaw: string): { content: string; changed: boolean } {
+  const normalized = existingRaw.replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  const headerRe = /^\s*\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]\s*$/;
+  const anyTableRe = /^\s*\[[^\]]+\]\s*$/;
+
+  const startIdx = lines.findIndex((line) => headerRe.test(line));
+  if (startIdx < 0) {
+    return { content: existingRaw, changed: false };
+  }
+
+  let endIdx = lines.length;
+  for (let i = startIdx + 1; i < lines.length; i += 1) {
+    if (anyTableRe.test(lines[i]!)) {
+      endIdx = i;
+      break;
+    }
+  }
+
+  const before = lines.slice(0, startIdx);
+  while (before.length > 0 && before[before.length - 1]!.trim() === "") {
+    before.pop();
+  }
+  const after = lines.slice(endIdx);
+  while (after.length > 0 && after[0]!.trim() === "") {
+    after.shift();
+  }
+
+  let nextContent: string;
+  if (before.length === 0 && after.length === 0) {
+    nextContent = "";
+  } else if (before.length === 0) {
+    nextContent = `${after.join("\n").replace(/\n*$/, "")}\n`;
+  } else if (after.length === 0) {
+    nextContent = `${before.join("\n").replace(/\n*$/, "")}\n`;
+  } else {
+    nextContent = `${before.join("\n")}\n\n${after.join("\n").replace(/\n*$/, "")}\n`;
+  }
+
+  return {
+    content: nextContent,
+    changed: nextContent !== normalized,
+  };
+}
+
 export function generateCodexBundle(
   targetDir: string,
-  options: { binaryPath: string; skillContent: string; logoSvg?: string; version?: string },
+  options: {
+    binaryPath: string;
+    mcpCommandPath?: string;
+    skillContent: string;
+    logoSvg?: string;
+    version?: string;
+  },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
+  const mcpCommand = options.mcpCommandPath ?? "./bin/wiki-mem";
 
   const pluginJson = {
     name: "wiki-mem",
     version,
     description:
       "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
+    author: {
+      name: "WikiMem",
+    },
     skills: "./skills/",
+    mcpServers: "./.mcp.json",
     interface: {
       displayName: "WikiMem",
       shortDescription: "Local-first Markdown Fact Cards & curated Wiki Pages",
+      longDescription:
+        "The local-first, anti-bloat memory layer for coding agents — deterministic Fact Cards, curated cross-project Wiki Pages, interactive Vault UI, and <20ms hooks.",
+      developerName: "WikiMem",
       category: "Productivity",
+      capabilities: ["Read", "Write"],
+      defaultPrompt: [
+        "浏览我的 WikiMem 记忆库目录（Fact Cards 与 Wiki Pages）",
+        "打开 WikiMem Vault 面板查看或整理记忆",
+        "对 WikiMem 记忆库做一次体检（Lint），列出过期、超长或可合并的页面",
+      ],
+      brandColor: "#188038",
+      composerIcon: "./assets/logo.svg",
+      logo: "./assets/logo.svg",
     },
   };
 
   const mcpJson = {
     mcpServers: {
-      "wiki-mem": {
-        command: "./bin/wiki-mem",
+      wiki_mem: {
+        command: mcpCommand,
         args: ["mcp", "--source", "codex"],
+        startup_timeout_sec: 15,
       },
     },
   };
 
   writeJsonFile(path.join(targetDir, ".codex-plugin", "plugin.json"), pluginJson);
-  writeJsonFile(path.join(targetDir, "mcp.json"), mcpJson);
+  writeJsonFile(path.join(targetDir, ".mcp.json"), mcpJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
   return [
     ".codex-plugin/plugin.json",
-    "mcp.json",
+    ".mcp.json",
     "assets/logo.svg",
     "bin/wiki-mem",
     "skills/wiki-mem/SKILL.md",
   ];
+}
+
+export function generateCodexMarketplace(
+  marketplaceDir: string,
+  options: {
+    binaryPath: string;
+    mcpCommandPath: string;
+    skillContent: string;
+    logoSvg?: string;
+    version?: string;
+  },
+): string[] {
+  const marketplaceJson = {
+    name: CODEX_MARKETPLACE_NAME,
+    interface: {
+      displayName: "WikiMem Local",
+    },
+    plugins: [
+      {
+        name: "wiki-mem",
+        source: {
+          source: "local",
+          path: "./plugins/wiki-mem",
+        },
+        policy: {
+          installation: "AVAILABLE",
+          authentication: "ON_INSTALL",
+        },
+        category: "Productivity",
+      },
+    ],
+  };
+
+  writeJsonFile(
+    path.join(marketplaceDir, ".agents", "plugins", "marketplace.json"),
+    marketplaceJson,
+  );
+  const pluginFiles = generateCodexBundle(path.join(marketplaceDir, "plugins", "wiki-mem"), {
+    binaryPath: options.binaryPath,
+    mcpCommandPath: options.mcpCommandPath,
+    skillContent: options.skillContent,
+    logoSvg: options.logoSvg,
+    version: options.version,
+  });
+
+  return [
+    ".agents/plugins/marketplace.json",
+    ...pluginFiles.map((f) => `plugins/wiki-mem/${f}`),
+  ];
+}
+
+function tryInstallNativeCodexPlugin(
+  codexBin: string,
+  marketplaceDir: string,
+  homeDir: string,
+): { ok: boolean; error?: string } {
+  const env = {
+    ...process.env,
+    HOME: homeDir,
+    CODEX_HOME: path.join(homeDir, ".codex"),
+  };
+
+  const probe = spawnSync(codexBin, ["plugin", "--help"], { encoding: "utf8", env });
+  if (probe.error || probe.status !== 0) {
+    return {
+      ok: false,
+      error: probe.error?.message ?? (probe.stderr || probe.stdout || "codex plugin CLI unavailable"),
+    };
+  }
+
+  const addMp = spawnSync(codexBin, ["plugin", "marketplace", "add", marketplaceDir], {
+    encoding: "utf8",
+    env,
+  });
+  const mpOut = `${addMp.stdout ?? ""}${addMp.stderr ?? ""}`;
+  if (addMp.status !== 0 && !/already/i.test(mpOut)) {
+    return { ok: false, error: `codex plugin marketplace add failed: ${mpOut.trim()}` };
+  }
+
+  // Remove any previously cached version so reinstall picks up fresh SKILL.md / manifest / assets
+  spawnSync(codexBin, ["plugin", "remove", CODEX_PLUGIN_SELECTOR], {
+    encoding: "utf8",
+    env,
+  });
+
+  const addPlugin = spawnSync(codexBin, ["plugin", "add", CODEX_PLUGIN_SELECTOR], {
+    encoding: "utf8",
+    env,
+  });
+  if (addPlugin.status !== 0) {
+    const out = `${addPlugin.stdout ?? ""}${addPlugin.stderr ?? ""}`.trim();
+    return { ok: false, error: `codex plugin add failed: ${out}` };
+  }
+
+  return { ok: true };
 }
 
 export function installCodex(options: CodexInstallOptions = {}): CodexInstallResult {
@@ -253,10 +429,16 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
   const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
   const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
+  const installedBinaryPath = path.join(wikiDir, "bin", "wiki-mem");
 
   let files: string[] = [];
   if (options.bundleDir) {
-    files = generateCodexBundle(options.bundleDir, { binaryPath, skillContent, logoSvg });
+    files = generateCodexBundle(options.bundleDir, {
+      binaryPath,
+      mcpCommandPath: "./bin/wiki-mem",
+      skillContent,
+      logoSvg,
+    });
   }
 
   if (options.bundleOnly) {
@@ -267,16 +449,12 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     };
   }
 
-  // Copy stable binary into ~/.wiki-mem/bin/wiki-mem for Codex hooks & MCP
-  const installedBinaryPath = path.join(wikiDir, "bin", "wiki-mem");
+  // Copy stable binary into ~/.wiki-mem/bin/wiki-mem for Codex hooks & plugin MCP
   copyExecutable(binaryPath, installedBinaryPath);
 
-  // Install shared SKILL.md into ~/.codex/skills/wiki-mem/SKILL.md
   const codexDir = path.join(homeDir, ".codex");
-  const skillPath = path.join(codexDir, "skills", "wiki-mem", "SKILL.md");
-  writeTextFile(skillPath, skillContent);
 
-  // Idempotently merge ~/.codex/hooks.json with timestamped backup
+  // Always idempotently merge ~/.codex/hooks.json with timestamped backup
   const hooksPath = path.join(codexDir, "hooks.json");
   const existingHooks = fs.existsSync(hooksPath) ? fs.readFileSync(hooksPath, "utf8") : null;
   const hooksMerged = mergeCodexHooksJson(existingHooks, installedBinaryPath);
@@ -286,8 +464,69 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     writeTextFile(hooksPath, hooksMerged.content);
   }
 
-  // Idempotently merge [mcp_servers.wiki_mem] into ~/.codex/config.toml with backup
+  // Materialize stable local marketplace at ~/.wiki-mem/codex-marketplace/
+  const marketplaceDir = path.join(wikiDir, "codex-marketplace");
+  generateCodexMarketplace(marketplaceDir, {
+    binaryPath,
+    mcpCommandPath: installedBinaryPath,
+    skillContent,
+    logoSvg,
+  });
+
   const configTomlPath = path.join(codexDir, "config.toml");
+  const skillPath = path.join(codexDir, "skills", "wiki-mem", "SKILL.md");
+
+  // Try official native Codex plugin registration via `codex plugin`
+  const codexBin = options.codexBin ?? "codex";
+  const nativeInstall = tryInstallNativeCodexPlugin(codexBin, marketplaceDir, homeDir);
+
+  if (nativeInstall.ok) {
+    // Clean up legacy standalone [mcp_servers.wiki_mem] and ~/.codex/skills/wiki-mem to avoid duplicates
+    let configTomlChanged = false;
+    let configTomlBackupPath: string | null = null;
+    let removedStandaloneMcp = false;
+    if (fs.existsSync(configTomlPath)) {
+      const existingToml = fs.readFileSync(configTomlPath, "utf8");
+      const removed = removeCodexMcpToml(existingToml);
+      if (removed.changed) {
+        configTomlBackupPath = createTimestampedBackup(configTomlPath);
+        writeTextFile(configTomlPath, removed.content);
+        configTomlChanged = true;
+        removedStandaloneMcp = true;
+      }
+    }
+
+    let removedStandaloneSkill = false;
+    const standaloneSkillDir = path.join(codexDir, "skills", "wiki-mem");
+    if (fs.existsSync(standaloneSkillDir)) {
+      fs.rmSync(standaloneSkillDir, { recursive: true, force: true });
+      removedStandaloneSkill = true;
+    }
+
+    return {
+      harness: "codex",
+      mode: "native-plugin",
+      bundleDir: options.bundleDir,
+      marketplaceDir,
+      pluginSelector: CODEX_PLUGIN_SELECTOR,
+      installedBinaryPath,
+      hooksPath,
+      hooksChanged: hooksMerged.changed,
+      hooksBackupPath,
+      configTomlPath,
+      configTomlChanged,
+      configTomlBackupPath,
+      legacyCleaned: {
+        removedStandaloneMcp,
+        removedStandaloneSkill,
+      },
+      files,
+    };
+  }
+
+  // Fallback when `codex` CLI is unavailable (e.g. headless/isolated environments): standalone skill + config.toml MCP
+  writeTextFile(skillPath, skillContent);
+
   const existingToml = fs.existsSync(configTomlPath)
     ? fs.readFileSync(configTomlPath, "utf8")
     : "";
@@ -300,7 +539,9 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
 
   return {
     harness: "codex",
+    mode: "legacy-standalone",
     bundleDir: options.bundleDir,
+    marketplaceDir,
     installedBinaryPath,
     skillPath,
     hooksPath,

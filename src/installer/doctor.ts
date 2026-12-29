@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runLint } from "../core/lint.js";
+import { CODEX_MARKETPLACE_NAME, CODEX_PLUGIN_SELECTOR } from "./codex.js";
 
 export type CheckStatus = "ok" | "warn" | "error";
 
@@ -123,27 +124,38 @@ export function runDoctor(options: {
     });
   }
 
-  // 4. Codex hooks + skill + MCP
+  // 4. Codex hooks + native plugin (or legacy standalone skill + MCP)
   const codexDir = path.join(homeDir, ".codex");
   const codexHooksPath = path.join(codexDir, "hooks.json");
   const codexSkillPath = path.join(codexDir, "skills", "wiki-mem", "SKILL.md");
   const codexTomlPath = path.join(codexDir, "config.toml");
+  const codexTomlRaw = fs.existsSync(codexTomlPath) ? fs.readFileSync(codexTomlPath, "utf8") : "";
 
   const hasCodexHooks =
     fs.existsSync(codexHooksPath) &&
     fs.readFileSync(codexHooksPath, "utf8").includes("wiki-mem hook --harness codex");
-  const hasCodexSkill = fs.existsSync(codexSkillPath);
-  const hasCodexMcp =
-    fs.existsSync(codexTomlPath) &&
-    /\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]/.test(fs.readFileSync(codexTomlPath, "utf8"));
 
-  if (hasCodexHooks && hasCodexSkill && hasCodexMcp) {
+  const codexPluginCacheDir = path.join(codexDir, "plugins", "cache", CODEX_MARKETPLACE_NAME, "wiki-mem");
+  const hasNativePluginConfig =
+    codexTomlRaw.includes(`[plugins."${CODEX_PLUGIN_SELECTOR}"]`) &&
+    fs.existsSync(codexPluginCacheDir);
+
+  const hasCodexSkill = fs.existsSync(codexSkillPath);
+  const hasCodexMcp = /\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]/.test(codexTomlRaw);
+
+  if (hasCodexHooks && hasNativePluginConfig) {
+    checks.push({
+      component: "codex",
+      status: "ok",
+      detail: `Native plugin ${CODEX_PLUGIN_SELECTOR} installed in ${codexDir} (hooks.json merged, plugin cache + MCP + Skill)`,
+    });
+  } else if (hasCodexHooks && hasCodexSkill && hasCodexMcp) {
     checks.push({
       component: "codex",
       status: "ok",
       detail: `Configured in ${codexDir} (hooks.json merged, skills/wiki-mem/SKILL.md, config.toml [mcp_servers.wiki_mem])`,
     });
-  } else if (!hasCodexHooks && !hasCodexSkill && !hasCodexMcp) {
+  } else if (!hasCodexHooks && !hasNativePluginConfig && !hasCodexSkill && !hasCodexMcp) {
     checks.push({
       component: "codex",
       status: "warn",
@@ -153,7 +165,7 @@ export function runDoctor(options: {
     checks.push({
       component: "codex",
       status: "error",
-      detail: `Partially installed in ${codexDir}: hooks=${hasCodexHooks}, skill=${hasCodexSkill}, mcp=${hasCodexMcp}`,
+      detail: `Partially installed in ${codexDir}: hooks=${hasCodexHooks}, nativePlugin=${hasNativePluginConfig}, skill=${hasCodexSkill}, mcp=${hasCodexMcp}`,
     });
   }
 

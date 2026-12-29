@@ -9,6 +9,9 @@ import type {
   DocKind,
   FactTriggers,
   QueryKind,
+  RestoreTrashResult,
+  TrashItem,
+  TrashItemDetail,
   UpsertInput,
   WikiDoc,
 } from "./types.js";
@@ -17,6 +20,66 @@ export class PathSecurityError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PathSecurityError";
+  }
+}
+
+export class TrashConflictError extends Error {
+  readonly targetPath: string;
+
+  constructor(targetPath: string) {
+    super(`Restore conflict: '${targetPath}' already exists.`);
+    this.name = "TrashConflictError";
+    this.targetPath = targetPath;
+  }
+}
+
+export class RevisionConflictError extends Error {
+  readonly targetPath: string;
+  readonly expectedRevision: string;
+  readonly currentRevision: string;
+
+  constructor(targetPath: string, expectedRevision: string, currentRevision: string) {
+    const hint =
+      currentRevision === "absent"
+        ? `Document '${targetPath}' does not exist (expected revision '${expectedRevision}').`
+        : expectedRevision === "absent"
+          ? `Document '${targetPath}' already exists (current revision '${currentRevision}'). Call mem_get first and merge instead of overwriting.`
+          : `Revision conflict on '${targetPath}': expected '${expectedRevision}', current is '${currentRevision}'. Re-read with mem_get and merge before retrying.`;
+    super(hint);
+    this.name = "RevisionConflictError";
+    this.targetPath = targetPath;
+    this.expectedRevision = expectedRevision;
+    this.currentRevision = currentRevision;
+  }
+}
+
+export function computeRevision(raw: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(raw.replace(/\r\n/g, "\n"), "utf8")
+    .digest("hex")
+    .slice(0, 12);
+}
+
+function writeFileAtomic(absPath: string, content: string): void {
+  const dir = path.dirname(absPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = path.join(
+    dir,
+    `.tmp-${process.pid}-${crypto.randomBytes(4).toString("hex")}`,
+  );
+  try {
+    fs.writeFileSync(tmpPath, content, "utf8");
+    fs.renameSync(tmpPath, absPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.unlinkSync(tmpPath);
+      }
+    } catch {
+      // Ignore temp cleanup failure
+    }
+    throw err;
   }
 }
 
@@ -258,6 +321,7 @@ export function parseWikiDocFromContent(
     extra,
     body: parsed.body,
     raw,
+    revision: computeRevision(raw),
     lineCount,
     mtimeMs,
   };
@@ -396,7 +460,7 @@ export function getDoc(rootDir: string, relPath: string): WikiDoc | null {
 export function readAllowedFile(
   rootDir: string,
   relPath: string,
-): { path: string; content: string } | null {
+): { path: string; content: string; revision: string } | null {
   const normalized = assertReadablePath(relPath);
   const absPath = assertInsideRoot(rootDir, normalized);
   if (!fs.existsSync(absPath)) {
@@ -406,21 +470,31 @@ export function readAllowedFile(
   if (!stat.isFile()) {
     return null;
   }
+  const content = fs.readFileSync(absPath, "utf8");
   return {
     path: normalized,
-    content: fs.readFileSync(absPath, "utf8"),
+    content,
+    revision: computeRevision(content),
   };
 }
 
 export function writeDocFile(
   rootDir: string,
   input: UpsertInput,
-): { doc: WikiDoc; action: "created" | "updated" } {
+): { doc: WikiDoc; action: "created" | "updated"; previousDoc: WikiDoc | null } {
   const { normalized, kind } = assertWritableDocPath(input.path);
   const absPath = assertInsideRoot(rootDir, normalized);
 
   const existed = fs.existsSync(absPath);
   const existingDoc = existed ? getDoc(rootDir, normalized) : null;
+  const expectedRevision = input.expectedRevision?.trim();
+  if (expectedRevision) {
+    const currentRevision = existingDoc ? existingDoc.revision : "absent";
+    if (expectedRevision !== currentRevision) {
+      throw new RevisionConflictError(normalized, expectedRevision, currentRevision);
+    }
+  }
+
   const today = formatIsoDate();
 
   // If caller accidentally passed content with frontmatter, strip it cleanly
@@ -440,21 +514,21 @@ export function writeDocFile(
         : undefined,
     verified_at:
       kind === "wiki"
-        ? (input.meta?.verified_at ?? today)
-        : input.meta?.verified_at,
+        ? (input.meta?.verified_at ?? (existed ? existingDoc?.verifiedAt : today))
+        : (input.meta?.verified_at ?? existingDoc?.verifiedAt),
     updated_at: input.meta?.updated_at ?? today,
     extra: input.meta?.extra ?? existingDoc?.extra,
   };
 
   const rendered = renderMarkdown(frontmatter, cleanBody);
-  fs.mkdirSync(path.dirname(absPath), { recursive: true });
-  fs.writeFileSync(absPath, rendered, "utf8");
+  writeFileAtomic(absPath, rendered);
 
   const stat = fs.statSync(absPath);
   const doc = parseWikiDocFromContent(normalized, rendered, stat.mtimeMs);
   return {
     doc,
     action: existed ? "updated" : "created",
+    previousDoc: existingDoc,
   };
 }
 
@@ -488,6 +562,7 @@ export function softDeleteDocFile(
   const trashAbs = path.join(trashDir, trashFileName);
 
   fs.renameSync(absPath, trashAbs);
+  fs.utimesSync(trashAbs, now, now);
 
   return {
     path: normalized,
@@ -496,25 +571,309 @@ export function softDeleteDocFile(
   };
 }
 
-export function pruneTrash(rootDir: string, retentionDays: number): number {
+export function assertTrashPath(relPath: string): { normalized: string; fileName: string } {
+  const normalized = normalizeSafeRelPath(relPath);
+  const parts = normalized.split("/");
+  if (parts.length !== 2 || parts[0] !== ".trash") {
+    throw new PathSecurityError(`Trash path must be a direct file under .trash/: ${normalized}`);
+  }
+  const fileName = parts[1]!;
+  if (fileName.startsWith(".")) {
+    throw new PathSecurityError(`Hidden trash files are not permitted: ${normalized}`);
+  }
+  return { normalized, fileName };
+}
+
+function formatLocalTimestamp(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function inferOriginalPathFromTrash(fileName: string, raw: string): { originalPath: string; kind: DocKind } {
+  const match = fileName.match(/^(\d{8})-(\d{6})-[0-9a-f]+__(.+)$/i);
+  if (match) {
+    const flat = match[3]!;
+    const candidate = flat.replace(/__/g, "/");
+    try {
+      const checked = assertWritableDocPath(candidate);
+      return { originalPath: checked.normalized, kind: checked.kind };
+    } catch {
+      // Fallback to frontmatter-based inference below
+    }
+  }
+
+  const parsed = parseMarkdown(raw);
+  const kind: DocKind = parsed.frontmatter.kind === "fact" ? "fact" : "wiki";
+  const baseName = fileName.replace(/\.md$/i, "").replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]+/g, "-") || "restored";
+  const safeBase = baseName.replace(/^\.+/, "") || "restored";
+  return {
+    originalPath: `${kind === "fact" ? "facts" : "wiki"}/${safeBase}.md`,
+    kind,
+  };
+}
+
+function buildTrashDetail(
+  rootDir: string,
+  fileName: string,
+  absPath: string,
+  retentionDays: number,
+  nowMs: number,
+): TrashItemDetail {
+  const stat = fs.statSync(absPath);
+  const raw = fs.readFileSync(absPath, "utf8");
+  const { originalPath, kind } = inferOriginalPathFromTrash(fileName, raw);
+  const doc = parseWikiDocFromContent(originalPath, raw, stat.mtimeMs);
+  const deletedAtMs = stat.mtimeMs;
+  const expiresAtMs = deletedAtMs + retentionDays * 24 * 60 * 60 * 1000;
+  const remainingMs = expiresAtMs - nowMs;
+  const expired = remainingMs <= 0;
+  const daysRemaining = expired ? 0 : Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+
+  let conflictExists = false;
+  try {
+    const targetAbs = assertInsideRoot(rootDir, originalPath);
+    conflictExists = fs.existsSync(targetAbs);
+  } catch {
+    conflictExists = false;
+  }
+
+  return {
+    trashPath: `.trash/${fileName}`,
+    fileName,
+    originalPath,
+    kind,
+    title: doc.title,
+    summary: doc.summary,
+    tags: doc.tags,
+    deletedAt: formatLocalTimestamp(deletedAtMs),
+    deletedAtMs,
+    expiresAtMs,
+    daysRemaining,
+    expired,
+    lineCount: doc.lineCount,
+    sizeBytes: stat.size,
+    conflictExists,
+    body: doc.body,
+    raw,
+  };
+}
+
+export function listTrashItems(
+  rootDir: string,
+  retentionDays: number,
+  now = new Date(),
+): TrashItem[] {
   const trashDir = path.join(rootDir, ".trash");
   if (!fs.existsSync(trashDir)) {
-    return 0;
+    return [];
   }
-  const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  let removed = 0;
+  const realRoot = resolveRealRoot(rootDir);
+  const nowMs = now.getTime();
+  const items: TrashItem[] = [];
+
   for (const entry of fs.readdirSync(trashDir, { withFileTypes: true })) {
-    if (!entry.isFile()) {
+    if (entry.name.startsWith(".")) {
+      continue;
+    }
+    const nextAbs = path.join(trashDir, entry.name);
+    let realNext: string;
+    try {
+      realNext = fs.realpathSync(nextAbs);
+    } catch {
+      continue;
+    }
+    const relToRoot = path.relative(realRoot, realNext);
+    if (relToRoot.startsWith("..") || path.isAbsolute(relToRoot)) {
+      continue;
+    }
+    const stat = fs.statSync(realNext);
+    if (!stat.isFile()) {
+      continue;
+    }
+    const detail = buildTrashDetail(rootDir, entry.name, realNext, retentionDays, nowMs);
+    const { body: _body, raw: _raw, ...summary } = detail;
+    items.push(summary);
+  }
+
+  items.sort((a, b) => b.deletedAtMs - a.deletedAtMs || a.fileName.localeCompare(b.fileName));
+  return items;
+}
+
+export function getTrashItem(
+  rootDir: string,
+  trashPath: string,
+  retentionDays: number,
+  now = new Date(),
+): TrashItemDetail | null {
+  const { normalized, fileName } = assertTrashPath(trashPath);
+  const absPath = assertInsideRoot(rootDir, normalized);
+  if (!fs.existsSync(absPath)) {
+    return null;
+  }
+  const stat = fs.statSync(absPath);
+  if (!stat.isFile()) {
+    return null;
+  }
+  return buildTrashDetail(rootDir, fileName, absPath, retentionDays, now.getTime());
+}
+
+function findAvailableRestorePath(rootDir: string, desiredPath: string): string {
+  const parsed = path.posix.parse(desiredPath);
+  for (let i = 1; i <= 999; i += 1) {
+    const suffix = i === 1 ? "-restored" : `-restored-${i}`;
+    const candidate = `${parsed.dir}/${parsed.name}${suffix}${parsed.ext}`;
+    const abs = assertInsideRoot(rootDir, candidate);
+    if (!fs.existsSync(abs)) {
+      return candidate;
+    }
+  }
+  throw new Error(`Unable to find available restore path for ${desiredPath}`);
+}
+
+export function restoreTrashFile(
+  rootDir: string,
+  trashPath: string,
+  options: { targetPath?: string; overwrite?: boolean; renameOnConflict?: boolean } = {},
+): RestoreTrashResult {
+  const { normalized: normalizedTrash, fileName } = assertTrashPath(trashPath);
+  const trashAbs = assertInsideRoot(rootDir, normalizedTrash);
+  if (!fs.existsSync(trashAbs)) {
+    throw new Error(`Trash item not found: ${normalizedTrash}`);
+  }
+  const stat = fs.statSync(trashAbs);
+  if (!stat.isFile()) {
+    throw new Error(`Trash item is not a file: ${normalizedTrash}`);
+  }
+
+  const raw = fs.readFileSync(trashAbs, "utf8");
+  const inferred = inferOriginalPathFromTrash(fileName, raw);
+  const desired = options.targetPath
+    ? assertWritableDocPath(options.targetPath)
+    : { normalized: inferred.originalPath, kind: inferred.kind };
+
+  let finalPath = desired.normalized;
+  const finalKind = desired.kind;
+  let targetAbs = assertInsideRoot(rootDir, finalPath);
+  let overwritten = false;
+
+  if (fs.existsSync(targetAbs)) {
+    if (options.overwrite) {
+      overwritten = true;
+    } else if (options.renameOnConflict) {
+      finalPath = findAvailableRestorePath(rootDir, finalPath);
+      targetAbs = assertInsideRoot(rootDir, finalPath);
+    } else {
+      throw new TrashConflictError(finalPath);
+    }
+  }
+
+  const parsed = parseWikiDocFromContent(finalPath, raw, stat.mtimeMs);
+  const existingDocs = listDocs(rootDir, "all");
+  const idCollision = existingDocs.some((d) => d.path !== finalPath && d.id === parsed.id);
+  const needsFrontmatterUpdate =
+    finalPath !== inferred.originalPath || finalKind !== inferred.kind || idCollision;
+
+  fs.mkdirSync(path.dirname(targetAbs), { recursive: true });
+
+  if (needsFrontmatterUpdate) {
+    const newId = idCollision || finalPath !== inferred.originalPath
+      ? deriveDocId(finalPath, finalKind)
+      : parsed.id;
+    const frontmatter: DocFrontmatter = {
+      id: newId,
+      kind: finalKind,
+      title: parsed.title,
+      summary: parsed.summary,
+      tags: parsed.tags.length > 0 ? parsed.tags : undefined,
+      triggers: parsed.triggers,
+      invalidate_when: finalKind === "wiki" ? parsed.invalidateWhen : undefined,
+      verified_at: parsed.verifiedAt,
+      updated_at: parsed.updatedAt ?? formatIsoDate(),
+      extra: parsed.extra,
+    };
+    const rendered = renderMarkdown(frontmatter, parsed.body);
+    fs.writeFileSync(targetAbs, rendered, "utf8");
+    fs.unlinkSync(trashAbs);
+  } else {
+    fs.renameSync(trashAbs, targetAbs);
+  }
+
+  const restoredStat = fs.statSync(targetAbs);
+  const restoredRaw = fs.readFileSync(targetAbs, "utf8");
+  const restoredDoc = parseWikiDocFromContent(finalPath, restoredRaw, restoredStat.mtimeMs);
+
+  return {
+    trashPath: normalizedTrash,
+    restoredPath: finalPath,
+    overwritten,
+    doc: restoredDoc,
+  };
+}
+
+export function purgeTrashFile(
+  rootDir: string,
+  trashPath: string,
+): { trashPath: string; originalPath: string } {
+  const { normalized, fileName } = assertTrashPath(trashPath);
+  const absPath = assertInsideRoot(rootDir, normalized);
+  if (!fs.existsSync(absPath)) {
+    throw new Error(`Trash item not found: ${normalized}`);
+  }
+  const stat = fs.statSync(absPath);
+  if (!stat.isFile()) {
+    throw new Error(`Trash item is not a file: ${normalized}`);
+  }
+  const raw = fs.readFileSync(absPath, "utf8");
+  const { originalPath } = inferOriginalPathFromTrash(fileName, raw);
+  fs.unlinkSync(absPath);
+  return { trashPath: normalized, originalPath };
+}
+
+export function emptyTrashDir(
+  rootDir: string,
+  options: { expiredOnly?: boolean; retentionDays?: number; now?: Date } = {},
+): { removed: number; paths: string[] } {
+  const trashDir = path.join(rootDir, ".trash");
+  if (!fs.existsSync(trashDir)) {
+    return { removed: 0, paths: [] };
+  }
+  const realRoot = resolveRealRoot(rootDir);
+  const retentionDays = options.retentionDays ?? 30;
+  const nowMs = (options.now ?? new Date()).getTime();
+  const cutoffMs = nowMs - retentionDays * 24 * 60 * 60 * 1000;
+  const paths: string[] = [];
+
+  for (const entry of fs.readdirSync(trashDir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) {
       continue;
     }
     const full = path.join(trashDir, entry.name);
-    const stat = fs.statSync(full);
-    if (stat.mtimeMs < cutoffMs) {
-      fs.unlinkSync(full);
-      removed += 1;
+    let realFull: string;
+    try {
+      realFull = fs.realpathSync(full);
+    } catch {
+      continue;
     }
+    const relToRoot = path.relative(realRoot, realFull);
+    if (relToRoot.startsWith("..") || path.isAbsolute(relToRoot)) {
+      continue;
+    }
+    const stat = fs.statSync(realFull);
+    if (!stat.isFile()) {
+      continue;
+    }
+    if (options.expiredOnly && stat.mtimeMs >= cutoffMs) {
+      continue;
+    }
+    fs.unlinkSync(full);
+    paths.push(`.trash/${entry.name}`);
   }
-  return removed;
+  return { removed: paths.length, paths };
+}
+
+export function pruneTrash(rootDir: string, retentionDays: number): number {
+  return emptyTrashDir(rootDir, { expiredOnly: true, retentionDays }).removed;
 }
 
 const EXAMPLE_MAVEN_FACT = `---

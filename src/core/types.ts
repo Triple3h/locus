@@ -37,6 +37,7 @@ export interface WikiDoc {
   extra?: Record<string, string | string[]>;
   body: string;
   raw: string;
+  revision: string;
   lineCount: number;
   mtimeMs: number;
 }
@@ -57,7 +58,8 @@ export type GuardrailWarningCode =
   | "DOC_TOO_LONG"
   | "MISSING_INVALIDATE_WHEN"
   | "MISSING_SUMMARY"
-  | "POSSIBLE_DUPLICATE";
+  | "POSSIBLE_DUPLICATE"
+  | "SIGNIFICANT_CONTENT_REMOVAL";
 
 export interface GuardrailWarning {
   code: GuardrailWarningCode;
@@ -81,6 +83,7 @@ export interface UpsertInput {
   title: string;
   summary: string;
   content: string;
+  expectedRevision?: string;
   meta?: UpsertMetaInput;
 }
 
@@ -94,6 +97,37 @@ export interface DeleteResult {
   path: string;
   trashPath: string;
   reason: string;
+}
+
+export interface TrashItem {
+  trashPath: string;
+  fileName: string;
+  originalPath: string;
+  kind: DocKind;
+  title: string;
+  summary: string;
+  tags: string[];
+  deletedAt: string;
+  deletedAtMs: number;
+  expiresAtMs: number;
+  daysRemaining: number;
+  expired: boolean;
+  reason?: string;
+  lineCount: number;
+  sizeBytes: number;
+  conflictExists: boolean;
+}
+
+export interface TrashItemDetail extends TrashItem {
+  body: string;
+  raw: string;
+}
+
+export interface RestoreTrashResult {
+  trashPath: string;
+  restoredPath: string;
+  overwritten: boolean;
+  doc: WikiDoc;
 }
 
 export interface SearchResult {

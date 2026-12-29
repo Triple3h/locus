@@ -7,7 +7,7 @@ import {
 
 type DocKind = "fact" | "wiki";
 type FilterKind = "all" | "fact" | "wiki" | "raw";
-type TabName = "browse" | "lint" | "log";
+type TabName = "browse" | "lint" | "log" | "trash";
 type LogFilter = "all" | "upsert" | "delete" | "system";
 
 interface DocTriggers {
@@ -43,6 +43,30 @@ interface RawFileInfo {
   path: string;
   sizeBytes: number;
   mtimeMs: number;
+}
+
+interface TrashItem {
+  trashPath: string;
+  fileName: string;
+  originalPath: string;
+  kind: DocKind;
+  title: string;
+  summary: string;
+  tags: string[];
+  deletedAt: string;
+  deletedAtMs: number;
+  expiresAtMs: number;
+  daysRemaining: number;
+  expired: boolean;
+  reason?: string;
+  lineCount: number;
+  sizeBytes: number;
+  conflictExists: boolean;
+}
+
+interface TrashItemDetail extends TrashItem {
+  body: string;
+  raw: string;
 }
 
 interface SearchMatch {
@@ -99,6 +123,7 @@ interface VaultSnapshot {
   limits: { maxFacts: number; maxWiki: number; maxLinesPerDoc: number; staleDays: number };
   docs: DocSummary[];
   rawFiles: RawFileInfo[];
+  trashItems?: TrashItem[];
   lint: LintReport;
   recentLog: LogEntry[];
   initialState?: {
@@ -144,6 +169,13 @@ interface AppState {
   showRawSource: boolean;
   confirmDelete: boolean;
   deleteReason: string;
+  selectedTrashPath: string | null;
+  selectedTrash: TrashItemDetail | null;
+  trashLoading: boolean;
+  trashShowRaw: boolean;
+  confirmPurge: boolean;
+  confirmRestoreConflict: boolean;
+  confirmEmptyTrash: boolean;
   editor: EditorDraft | null;
   toast: ToastState | null;
   mobileShowDetail: boolean;
@@ -167,6 +199,13 @@ const state: AppState = {
   showRawSource: false,
   confirmDelete: false,
   deleteReason: "",
+  selectedTrashPath: null,
+  selectedTrash: null,
+  trashLoading: false,
+  trashShowRaw: false,
+  confirmPurge: false,
+  confirmRestoreConflict: false,
+  confirmEmptyTrash: false,
   editor: null,
   toast: null,
   mobileShowDetail: false,
@@ -198,6 +237,8 @@ const ICONS = {
   edit: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"/></svg>`,
   code: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg>`,
   trash: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4h6v3"/></svg>`,
+  trashNav: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4h6v3"/></svg>`,
+  restore: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
   attach: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"/></svg>`,
   external: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 14 20 4M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`,
   close: `<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
@@ -270,7 +311,7 @@ const STARTER_TEMPLATES: Record<string, Omit<EditorDraft, "mode">> = {
   },
 };
 
-const app = new App({ name: "WikiMem Vault", version: "0.1.0" }, {});
+const app = new App({ name: "WikiMem Vault", version: "0.2.0" }, {});
 const root = document.getElementById("app") as HTMLElement;
 let searchDebounce: number | undefined;
 let toastTimer: number | undefined;
@@ -525,9 +566,65 @@ async function loadDocument(relPath: string, openDetailOnMobile = true): Promise
   }
 }
 
+function getTrashItems(snap: VaultSnapshot | null): TrashItem[] {
+  return snap?.trashItems ?? [];
+}
+
+async function loadTrashItem(trashPath: string, openDetailOnMobile = true): Promise<void> {
+  state.selectedTrashPath = trashPath;
+  state.trashLoading = true;
+  state.confirmPurge = false;
+  state.confirmRestoreConflict = false;
+  state.trashShowRaw = false;
+  if (openDetailOnMobile) {
+    state.mobileShowDetail = true;
+  }
+  render();
+
+  try {
+    const data = await callServer("ui_trash_get", { trashPath });
+    if (data) {
+      state.selectedTrash = data as unknown as TrashItemDetail;
+    }
+  } catch (err) {
+    showToast("error", (err as Error).message);
+  } finally {
+    state.trashLoading = false;
+    render();
+  }
+}
+
+async function syncTrashSelection(openDetailOnMobile = false): Promise<void> {
+  const items = getTrashItems(state.snapshot);
+  if (state.selectedTrashPath && items.some((i) => i.trashPath === state.selectedTrashPath)) {
+    await loadTrashItem(state.selectedTrashPath, openDetailOnMobile);
+    return;
+  }
+  const first = items[0];
+  if (first) {
+    await loadTrashItem(first.trashPath, openDetailOnMobile);
+    return;
+  }
+  state.selectedTrashPath = null;
+  state.selectedTrash = null;
+  state.confirmPurge = false;
+  state.confirmRestoreConflict = false;
+  state.confirmEmptyTrash = false;
+  state.trashShowRaw = false;
+  render();
+}
+
 async function applySnapshot(snapshot: VaultSnapshot, isInitial = false): Promise<void> {
   state.snapshot = snapshot;
   state.loading = false;
+
+  const trashItems = getTrashItems(snapshot);
+  if (state.selectedTrashPath && !trashItems.some((t) => t.trashPath === state.selectedTrashPath)) {
+    state.selectedTrashPath = null;
+    state.selectedTrash = null;
+    state.confirmPurge = false;
+    state.confirmRestoreConflict = false;
+  }
 
   if (isInitial && snapshot.initialState) {
     if (snapshot.initialState.tab) state.tab = snapshot.initialState.tab;
@@ -540,6 +637,11 @@ async function applySnapshot(snapshot: VaultSnapshot, isInitial = false): Promis
       await loadDocument(snapshot.initialState.path, true);
       return;
     }
+  }
+
+  if (state.tab === "trash") {
+    await syncTrashSelection(state.mobileShowDetail);
+    return;
   }
 
   const currentStillExists =
@@ -783,7 +885,107 @@ async function confirmSoftDelete(): Promise<void> {
     if (res?.snapshot) {
       await applySnapshot(res.snapshot as unknown as VaultSnapshot, false);
     }
-    showToast("info", `已归档删除 ${doc.path}，30 天内可在 .trash/ 中恢复。`);
+    const days = state.snapshot?.config.trashRetentionDays ?? 30;
+    showToast("info", `已归档删除 ${doc.path}，${days} 天内可在「回收站」恢复。`);
+  } catch (err) {
+    showToast("error", (err as Error).message);
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+async function restoreSelectedTrash(mode: "normal" | "rename" | "overwrite"): Promise<void> {
+  const item = state.selectedTrash;
+  if (!item) return;
+
+  if (mode === "normal" && item.conflictExists) {
+    state.confirmRestoreConflict = true;
+    state.confirmPurge = false;
+    render();
+    return;
+  }
+
+  state.busy = true;
+  render();
+  try {
+    const res = await callServer("ui_trash_restore", {
+      trashPath: item.trashPath,
+      overwrite: mode === "overwrite",
+      renameOnConflict: mode === "rename",
+    });
+    if (res?.conflict) {
+      if (res.snapshot) {
+        state.snapshot = res.snapshot as unknown as VaultSnapshot;
+      }
+      state.confirmRestoreConflict = true;
+      showToast("warn", `目标路径 ${item.originalPath} 已存在条目，请选择另存或覆盖恢复。`);
+      return;
+    }
+    state.confirmRestoreConflict = false;
+    state.confirmPurge = false;
+    state.selectedTrashPath = null;
+    state.selectedTrash = null;
+    state.mobileShowDetail = false;
+    const restoredPath =
+      (res?.restored as { restoredPath?: string } | undefined)?.restoredPath ?? item.originalPath;
+    if (res?.snapshot) {
+      await applySnapshot(res.snapshot as unknown as VaultSnapshot, false);
+    }
+    showToast("info", `已恢复至 ${restoredPath}，并同步更新 index.md 与 FTS5。`);
+  } catch (err) {
+    showToast("error", (err as Error).message);
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+async function confirmPurgeSelectedTrash(): Promise<void> {
+  const item = state.selectedTrash;
+  if (!item) return;
+  state.busy = true;
+  render();
+  try {
+    const res = await callServer("ui_trash_delete", { trashPath: item.trashPath });
+    state.confirmPurge = false;
+    state.confirmRestoreConflict = false;
+    state.selectedTrashPath = null;
+    state.selectedTrash = null;
+    state.mobileShowDetail = false;
+    if (res?.snapshot) {
+      await applySnapshot(res.snapshot as unknown as VaultSnapshot, false);
+    }
+    showToast("info", `已彻底删除 ${item.originalPath}。`);
+  } catch (err) {
+    showToast("error", (err as Error).message);
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+async function emptyTrashAction(expiredOnly: boolean): Promise<void> {
+  state.busy = true;
+  render();
+  try {
+    const res = await callServer("ui_trash_empty", { expiredOnly });
+    state.confirmEmptyTrash = false;
+    state.confirmPurge = false;
+    state.confirmRestoreConflict = false;
+    state.mobileShowDetail = false;
+    const removed = typeof res?.removed === "number" ? res.removed : 0;
+    if (res?.snapshot) {
+      await applySnapshot(res.snapshot as unknown as VaultSnapshot, false);
+    }
+    if (removed === 0) {
+      showToast("info", expiredOnly ? "当前没有已过期的回收站条目。" : "回收站已为空。");
+    } else {
+      showToast(
+        "info",
+        expiredOnly ? `已清理 ${removed} 条过期条目。` : `已清空回收站（共永久删除 ${removed} 条）。`,
+      );
+    }
   } catch (err) {
     showToast("error", (err as Error).message);
   } finally {
@@ -939,6 +1141,7 @@ function renderHeader(): string {
 function renderCompactTabs(snap: VaultSnapshot): string {
   const totalDocs = snap.counts.facts + snap.counts.wiki;
   const issues = snap.lint.issues.length;
+  const trashCount = getTrashItems(snap).length;
   return `
     <div class="g-compact-tabs">
       <button type="button" class="g-compact-tab ${state.tab === "browse" && state.filterKind === "all" ? "active" : ""}" data-action="nav-filter" data-kind="all">全部 (${totalDocs})</button>
@@ -951,6 +1154,7 @@ function renderCompactTabs(snap: VaultSnapshot): string {
       }
       <button type="button" class="g-compact-tab ${state.tab === "lint" ? "active" : ""}" data-action="tab" data-tab="lint">体检${issues > 0 ? ` (${issues})` : ""}</button>
       <button type="button" class="g-compact-tab ${state.tab === "log" ? "active" : ""}" data-action="tab" data-tab="log">日志</button>
+      <button type="button" class="g-compact-tab ${state.tab === "trash" ? "active" : ""}" data-action="tab" data-tab="trash">回收站${trashCount > 0 ? ` (${trashCount})` : ""}</button>
     </div>
   `;
 }
@@ -958,6 +1162,7 @@ function renderCompactTabs(snap: VaultSnapshot): string {
 function renderRail(snap: VaultSnapshot): string {
   const totalDocs = snap.counts.facts + snap.counts.wiki;
   const issueCount = snap.lint.issues.length;
+  const trashCount = getTrashItems(snap).length;
   const hasErr = snap.lint.issues.some((i) => i.severity === "error");
   const factPct = Math.min(100, Math.round((snap.counts.facts / Math.max(1, snap.limits.maxFacts)) * 100));
   const wikiPct = Math.min(100, Math.round((snap.counts.wiki / Math.max(1, snap.limits.maxWiki)) * 100));
@@ -1005,6 +1210,11 @@ function renderRail(snap: VaultSnapshot): string {
             ${ICONS.history}
             <span>审计日志</span>
             <span class="g-nav-count">${snap.recentLog.length}</span>
+          </button>
+          <button type="button" class="g-nav-item ${state.tab === "trash" ? "active" : ""}" data-action="tab" data-tab="trash">
+            ${ICONS.trashNav}
+            <span>回收站</span>
+            <span class="g-nav-count">${trashCount}</span>
           </button>
         </div>
       </div>
@@ -1591,6 +1801,22 @@ function describeLogAction(entry: LogEntry): {
       category: "delete",
     };
   }
+  if (action === "restore") {
+    return {
+      verb: "恢复记忆",
+      avatarClass: "restore",
+      icon: ICONS.restore,
+      category: "delete",
+    };
+  }
+  if (action === "purge") {
+    return {
+      verb: "彻底删除",
+      avatarClass: "delete",
+      icon: ICONS.trash,
+      category: "delete",
+    };
+  }
   if (action === "rebuild") {
     return {
       verb: "重建索引",
@@ -1663,6 +1889,26 @@ function formatLogDetails(detail?: string): string[] {
       chips.push(`回收站：${part.slice("trash=".length)}`);
       continue;
     }
+    if (part.startsWith("from=")) {
+      chips.push(`来源：${part.slice("from=".length)}`);
+      continue;
+    }
+    if (part === "overwritten=true") {
+      chips.push("覆盖原路径");
+      continue;
+    }
+    if (part === "mode=expired") {
+      chips.push("清理过期条目");
+      continue;
+    }
+    if (part === "mode=all") {
+      chips.push("清空回收站");
+      continue;
+    }
+    if (part.startsWith("removed=")) {
+      chips.push(`永久删除 ${part.slice("removed=".length)} 条`);
+      continue;
+    }
     if (part.startsWith("recallMode=")) {
       const mode = part.slice("recallMode=".length);
       chips.push(`唤醒策略：${mode === "strict" ? "Strict（严格静默）" : "Balanced（均衡主题）"}`);
@@ -1720,7 +1966,7 @@ function renderLogView(snap: VaultSnapshot): string {
             ? `<div class="g-log-filters">
                 <button type="button" class="g-filter-chip ${state.logFilter === "all" ? "active" : ""}" data-action="log-filter" data-log-filter="all">全部 <span class="num">${counts.all}</span></button>
                 <button type="button" class="g-filter-chip ${state.logFilter === "upsert" ? "active" : ""}" data-action="log-filter" data-log-filter="upsert">记忆写入 <span class="num">${counts.upsert}</span></button>
-                <button type="button" class="g-filter-chip ${state.logFilter === "delete" ? "active" : ""}" data-action="log-filter" data-log-filter="delete">归档删除 <span class="num">${counts.delete}</span></button>
+                <button type="button" class="g-filter-chip ${state.logFilter === "delete" ? "active" : ""}" data-action="log-filter" data-log-filter="delete">归档与回收 <span class="num">${counts.delete}</span></button>
                 <button type="button" class="g-filter-chip ${state.logFilter === "system" ? "active" : ""}" data-action="log-filter" data-log-filter="system">系统与索引 <span class="num">${counts.system}</span></button>
               </div>`
             : ""
@@ -1796,12 +2042,216 @@ function renderLogView(snap: VaultSnapshot): string {
   `;
 }
 
+function renderTrashRetentionPill(item: TrashItem): string {
+  if (item.expired) {
+    return `<span class="pill pill-danger">已到期</span>`;
+  }
+  if (item.daysRemaining <= 5) {
+    return `<span class="pill pill-warn num">剩余 ${item.daysRemaining} 天</span>`;
+  }
+  return `<span class="pill pill-neutral num">剩余 ${item.daysRemaining} 天</span>`;
+}
+
+function renderTrashView(snap: VaultSnapshot): string {
+  const items = getTrashItems(snap);
+  const retentionDays = snap.config.trashRetentionDays;
+
+  if (items.length === 0) {
+    return `
+      <div class="g-empty-canvas">
+        <div class="g-detail-empty" style="min-height:auto;max-width:480px;">
+          <div class="g-detail-empty-icon">${ICONS.trashNav}</div>
+          <h3>回收站为空</h3>
+          <p>归档删除的记忆条目会在 <span class="mono">.trash/</span> 中保留 ${retentionDays} 天，期间可随时预览或恢复，且不计入容量上限与 FTS5 检索。</p>
+          <button type="button" class="btn" data-action="nav-filter" data-kind="all">返回全部记忆</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const expiredCount = items.filter((i) => i.expired).length;
+  const item = state.selectedTrash;
+
+  const detailHtml = state.trashLoading
+    ? `<section class="g-detail-col"><div class="g-detail-inner" style="color:var(--g-ink-muted);">正在读取回收站条目…</div></section>`
+    : !item
+      ? `<section class="g-detail-col">
+          <div class="g-detail-empty">
+            <div class="g-detail-empty-icon">${ICONS.trashNav}</div>
+            <h3>请选择一条回收记录</h3>
+            <p>点击左侧条目预览完整 Markdown 内容，或执行恢复与彻底删除。</p>
+          </div>
+        </section>`
+      : `<section class="g-detail-col">
+          <div class="g-detail-inner">
+            <button type="button" class="btn btn-ghost btn-sm g-back-btn" data-action="mobile-back">
+              ${ICONS.arrowLeft}
+              <span>返回回收站</span>
+            </button>
+
+            <div class="g-doc-top">
+              <div style="min-width:0;flex:1;">
+                <div class="g-doc-eyebrow">
+                  <span class="pill ${item.kind === "fact" ? "pill-fact" : "pill-wiki"}">${item.kind === "fact" ? "Fact Card" : "Wiki Page"}</span>
+                  ${renderTrashRetentionPill(item)}
+                  ${item.conflictExists ? `<span class="pill pill-warn">同名冲突</span>` : ""}
+                  <span class="g-doc-path">${escapeHtml(item.originalPath)}</span>
+                  <span class="mono num" style="font-size:12px;color:var(--g-ink-muted);">${item.lineCount} 行</span>
+                </div>
+                <h2 class="g-doc-title">${escapeHtml(item.title)}</h2>
+                ${item.summary ? `<p class="g-doc-summary">${escapeHtml(item.summary)}</p>` : ""}
+              </div>
+
+              <div class="g-doc-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-trash-raw">${ICONS.code}<span>${state.trashShowRaw ? "预览" : "源码"}</span></button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="restore-trash" ${state.busy ? "disabled" : ""}>${ICONS.restore}<span>恢复</span></button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" data-action="ask-purge-trash" ${state.busy ? "disabled" : ""} title="彻底删除">${ICONS.trash}</button>
+              </div>
+            </div>
+
+            ${
+              state.confirmRestoreConflict
+                ? `<div class="g-conflict-bar">
+                    <div class="g-conflict-text">
+                      ${ICONS.alert}
+                      <span>原路径 <span class="mono">${escapeHtml(item.originalPath)}</span> 已存在新条目，请选择恢复方式：</span>
+                    </div>
+                    <div class="g-doc-actions">
+                      <button type="button" class="btn btn-primary btn-sm" data-action="restore-trash-rename" ${state.busy ? "disabled" : ""}>另存为新条目</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="restore-trash-overwrite" ${state.busy ? "disabled" : ""}>覆盖原路径</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-action="cancel-restore-conflict">取消</button>
+                    </div>
+                  </div>`
+                : ""
+            }
+
+            ${
+              state.confirmPurge
+                ? `<div class="g-delete-bar">
+                    <span>彻底删除 <span class="mono">${escapeHtml(item.originalPath)}</span> 后将无法恢复</span>
+                    <div class="g-doc-actions" style="margin-left:auto;">
+                      <button type="button" class="btn btn-danger btn-sm" data-action="confirm-purge-trash" ${state.busy ? "disabled" : ""}>确认彻底删除</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-action="cancel-purge-trash">取消</button>
+                    </div>
+                  </div>`
+                : ""
+            }
+
+            <div class="g-meta-panel">
+              <div class="g-meta-row">
+                <span class="g-meta-key">原路径</span>
+                <span class="mono" style="font-size:12.5px;color:var(--g-ink-secondary);">${escapeHtml(item.originalPath)}${item.conflictExists ? ` <span style="color:var(--g-amber-ink);font-family:var(--g-font);">· 当前已存在同名文件</span>` : ""}</span>
+              </div>
+              <div class="g-meta-row">
+                <span class="g-meta-key">归档时间</span>
+                <span class="mono num" style="font-size:12.5px;color:var(--g-ink-secondary);">${escapeHtml(item.deletedAt)}</span>
+              </div>
+              <div class="g-meta-row">
+                <span class="g-meta-key">保留状态</span>
+                <span style="font-size:12.5px;color:${item.expired ? "var(--g-red-ink)" : "var(--g-ink-secondary)"};">${
+                  item.expired
+                    ? `已超过 ${retentionDays} 天保留期，可随时清理`
+                    : `剩余 ${item.daysRemaining} 天（默认保留 ${retentionDays} 天）`
+                }</span>
+              </div>
+              ${
+                item.reason
+                  ? `<div class="g-meta-row">
+                      <span class="g-meta-key">归档原因</span>
+                      <span style="font-size:13px;color:var(--g-ink);">${escapeHtml(item.reason)}</span>
+                    </div>`
+                  : ""
+              }
+              <div class="g-meta-row">
+                <span class="g-meta-key">回收文件</span>
+                <span class="mono" style="font-size:12px;color:var(--g-ink-muted);overflow-wrap:anywhere;">${escapeHtml(item.trashPath)}</span>
+              </div>
+              ${
+                item.tags.length > 0
+                  ? `<div class="g-meta-row">
+                      <span class="g-meta-key">标签</span>
+                      <div class="chip-row">${item.tags.map((t) => `<span class="chip">#${escapeHtml(t)}</span>`).join("")}</div>
+                    </div>`
+                  : ""
+              }
+            </div>
+
+            ${
+              state.trashShowRaw
+                ? `<pre class="g-raw-pre">${escapeHtml(item.raw)}</pre>`
+                : `<article class="g-prose">${renderMarkdown(item.body)}</article>`
+            }
+          </div>
+        </section>`;
+
+  return `
+    <div class="g-split ${state.mobileShowDetail ? "mobile-detail" : ""}">
+      <div class="g-list-col">
+        <div class="g-list-header">
+          <div>
+            <span class="g-list-title">回收站</span>
+            <span class="g-list-sub" style="margin-left:6px;">${items.length} 项</span>
+          </div>
+          <div class="g-doc-actions">
+            ${
+              expiredCount > 0
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-action="prune-expired-trash" ${state.busy ? "disabled" : ""}>清理过期 (${expiredCount})</button>`
+                : ""
+            }
+            <button type="button" class="btn btn-danger-ghost btn-sm" data-action="ask-empty-trash" ${state.busy ? "disabled" : ""}>清空</button>
+          </div>
+        </div>
+
+        ${
+          state.confirmEmptyTrash
+            ? `<div class="g-trash-confirm-strip">
+                <span>永久清空全部 ${items.length} 条回收记录？操作不可撤销。</span>
+                <div class="g-doc-actions">
+                  <button type="button" class="btn btn-danger btn-sm" data-action="confirm-empty-trash" ${state.busy ? "disabled" : ""}>确认清空</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="cancel-empty-trash">取消</button>
+                </div>
+              </div>`
+            : `<div class="g-trash-note">保留 ${retentionDays} 天 · 不计入容量与检索</div>`
+        }
+
+        <div class="g-list-scroll">
+          ${items
+            .map(
+              (t) => `
+            <button type="button" class="g-card ${state.selectedTrashPath === t.trashPath ? "selected" : ""}" data-action="select-trash" data-trash-path="${escapeHtml(t.trashPath)}">
+              <div class="g-card-head">
+                <span class="g-card-title">${escapeHtml(t.title)}</span>
+                <span class="pill ${t.kind === "fact" ? "pill-fact" : "pill-wiki"}">${t.kind === "fact" ? "Fact" : "Wiki"}</span>
+              </div>
+              ${t.summary ? `<div class="g-card-summary">${escapeHtml(t.summary)}</div>` : ""}
+              <div class="chip-row">
+                ${renderTrashRetentionPill(t)}
+                ${t.conflictExists ? `<span class="pill pill-warn">同名冲突</span>` : ""}
+                ${t.reason ? `<span class="chip" title="${escapeHtml(t.reason)}">${escapeHtml(t.reason.length > 20 ? `${t.reason.slice(0, 20)}…` : t.reason)}</span>` : ""}
+              </div>
+              <div class="g-card-foot">
+                <span class="mono">${escapeHtml(t.originalPath)}</span>
+                <span class="num">${escapeHtml(t.deletedAt.slice(0, 16))}</span>
+              </div>
+            </button>`,
+            )
+            .join("")}
+        </div>
+      </div>
+      ${detailHtml}
+    </div>
+  `;
+}
+
 function renderStage(snap: VaultSnapshot): string {
   if (state.tab === "lint") {
     return renderLintView(snap);
   }
   if (state.tab === "log") {
     return renderLogView(snap);
+  }
+  if (state.tab === "trash") {
+    return renderTrashView(snap);
   }
   if (state.editor) {
     return renderEditor(snap);
@@ -1971,7 +2421,12 @@ root.addEventListener("click", (event) => {
         clearInfoToast();
         state.tab = next;
         state.editor = null;
-        render();
+        state.mobileShowDetail = false;
+        if (next === "trash") {
+          void syncTrashSelection(false);
+        } else {
+          render();
+        }
       }
       break;
     }
@@ -2078,6 +2533,66 @@ root.addEventListener("click", (event) => {
     }
     case "confirm-delete": {
       void confirmSoftDelete();
+      break;
+    }
+    case "select-trash": {
+      const tp = btn.dataset.trashPath;
+      if (tp) void loadTrashItem(tp, true);
+      break;
+    }
+    case "toggle-trash-raw": {
+      state.trashShowRaw = !state.trashShowRaw;
+      render();
+      break;
+    }
+    case "restore-trash": {
+      void restoreSelectedTrash("normal");
+      break;
+    }
+    case "restore-trash-rename": {
+      void restoreSelectedTrash("rename");
+      break;
+    }
+    case "restore-trash-overwrite": {
+      void restoreSelectedTrash("overwrite");
+      break;
+    }
+    case "cancel-restore-conflict": {
+      state.confirmRestoreConflict = false;
+      render();
+      break;
+    }
+    case "ask-purge-trash": {
+      state.confirmPurge = true;
+      state.confirmRestoreConflict = false;
+      render();
+      break;
+    }
+    case "cancel-purge-trash": {
+      state.confirmPurge = false;
+      render();
+      break;
+    }
+    case "confirm-purge-trash": {
+      void confirmPurgeSelectedTrash();
+      break;
+    }
+    case "ask-empty-trash": {
+      state.confirmEmptyTrash = true;
+      render();
+      break;
+    }
+    case "cancel-empty-trash": {
+      state.confirmEmptyTrash = false;
+      render();
+      break;
+    }
+    case "confirm-empty-trash": {
+      void emptyTrashAction(false);
+      break;
+    }
+    case "prune-expired-trash": {
+      void emptyTrashAction(true);
       break;
     }
     case "run-lint": {
