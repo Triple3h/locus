@@ -87,8 +87,8 @@ wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <s
 
 | 工具 | 职责 | 核心特性 |
 | :--- | :--- | :--- |
-| `mem_index` | 列出 `facts/` 与 `wiki/` 的精简目录（路径、标题、摘要、标签、验证日期） | 只读、渐进式披露入口 |
-| `mem_search` | 本地 SQLite FTS5 + BM25 检索（支持中英文与片段高亮） | 只读、缓存损坏自动重建 |
+| `mem_index` | 列出 `facts/` 与 `wiki/` 的精简目录（路径、标题、摘要、标签、失效条件、验证日期与过期标记） | 只读、渐进式披露入口 |
+| `mem_search` | 本地 SQLite FTS5 + BM25 检索（含中英文片段高亮及 `invalidate_when` / `verified_at` / `stale` 元数据） | 只读、缓存损坏自动重建、先判再读 |
 | `mem_get` | 按需读取单篇 Markdown 原文（支持 `facts/`、`wiki/`、`raw/`、`index.md`、`log.md`） | 只读、返回 `revision` 哈希、严格防路径穿越 |
 | `mem_upsert` | 规范化写入/合并页面，自动同步 `index.md`、`log.md` 与 FTS5 | 支持 `expected_revision` 乐观锁、保留未重验的 `verified_at`、附带容量/长度/重复/缩水护栏告警 |
 | `mem_delete` | 软删除过期页面至 `.trash/`（30 天可恢复）并同步索引 | 必填 `reason` 记入审计日志 |

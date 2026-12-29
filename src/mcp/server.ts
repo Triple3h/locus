@@ -1,5 +1,7 @@
 import readline from "node:readline";
+import { loadConfig } from "../core/config.js";
 import { WikiEngine } from "../core/engine.js";
+import { isWikiStale } from "../core/lint.js";
 import type { FactTriggers, QueryKind, UpsertMetaInput } from "../core/types.js";
 import {
   callUiTool,
@@ -60,7 +62,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_index",
     description:
-      "Browse the lightweight Vault Index of Fact Cards (facts/) and Wiki Pages (wiki/) — returns path, id, title, summary, and tags without loading full bodies.",
+      "Browse the lightweight Vault Index of Fact Cards (facts/) and Wiki Pages (wiki/) — returns path, id, title, summary, tags, and freshness/invalidation metadata without loading full bodies.",
     inputSchema: {
       type: "object",
       properties: {
@@ -103,7 +105,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_search",
     description:
-      "Search the local WikiMem Vault using SQLite FTS5 with BM25 ranking (supports English, Chinese, and mixed queries). Returns ranked paths, scores, and snippets.",
+      "Search the local WikiMem Vault using SQLite FTS5 with BM25 ranking (supports English, Chinese, and mixed queries). Returns ranked paths, scores, snippets, and freshness/invalidation metadata so you can assess applicability before calling mem_get.",
     inputSchema: {
       type: "object",
       properties: {
@@ -534,6 +536,7 @@ export class WikiMcpServer {
       switch (name) {
         case "mem_index": {
           const kind = parseQueryKind(args.kind);
+          const config = loadConfig(this.engine.rootDir);
           const entries = this.engine.list(kind).map((d) => ({
             id: d.id,
             kind: d.kind,
@@ -541,8 +544,10 @@ export class WikiMcpServer {
             title: d.title,
             summary: d.summary,
             tags: d.tags,
+            ...(d.invalidateWhen ? { invalidate_when: d.invalidateWhen } : {}),
             updated_at: d.updatedAt,
             verified_at: d.verifiedAt,
+            ...(isWikiStale(d, config.staleDays) ? { stale: true } : {}),
           }));
           return okToolResult({
             rootDir: this.engine.rootDir,

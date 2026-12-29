@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { WikiEngine } from "../src/core/engine.js";
 import { regenerateIndexMd } from "../src/core/indexer.js";
+import { openSqlite } from "../src/core/sqlite.js";
 
 const tmpDirs: string[] = [];
 
@@ -149,5 +150,89 @@ describe("indexer, index.md, log.md & FTS5 search", () => {
     const afterManualEdit = engine.search("QUX_MANUAL_EDIT_99");
     expect(afterManualEdit.length).toBe(1);
     expect(afterManualEdit[0]?.path).toBe("facts/npm.md");
+  });
+
+  test("returns invalidate_when, verified_at, updated_at, and stale flag in search and upgrades legacy v1 cache", () => {
+    const root = makeTempDir();
+    const engine = new WikiEngine(root);
+    engine.init();
+
+    engine.upsert({
+      path: "wiki/stale-sdk.md",
+      title: "Old SDK Build Pitfall",
+      summary: "Workaround for SDK 1.4.x",
+      content: "Pass TARGET_ARCH=arm64 when building legacy SDK 1.4.x.",
+      meta: {
+        invalidate_when: "SDK upgraded to >= 1.5.0",
+        verified_at: "2025-01-01",
+      },
+    });
+    engine.upsert({
+      path: "wiki/fresh-sdk.md",
+      title: "Fresh SDK Build Pitfall",
+      summary: "Current workaround for SDK 2.x",
+      content: "Use --release when building SDK 2.x.",
+      meta: {
+        invalidate_when: "SDK upgraded to >= 3.0.0",
+        verified_at: "2026-12-20",
+      },
+    });
+    engine.upsert({
+      path: "facts/sdk-env.md",
+      title: "Local SDK Env",
+      summary: "SDK mirror and cache dir",
+      content: "SDK_CACHE_DIR=/opt/sdk-cache",
+      meta: { updated_at: "2024-01-01" },
+    });
+
+    const fixedNow = new Date("2026-12-29T00:00:00Z");
+    const results = engine.search("SDK", "all", 10, fixedNow);
+    expect(results.length).toBe(3);
+
+    const staleWiki = results.find((r) => r.path === "wiki/stale-sdk.md");
+    expect(staleWiki?.invalidate_when).toBe("SDK upgraded to >= 1.5.0");
+    expect(staleWiki?.verified_at).toBe("2025-01-01");
+    expect(staleWiki?.stale).toBe(true);
+
+    const freshWiki = results.find((r) => r.path === "wiki/fresh-sdk.md");
+    expect(freshWiki?.invalidate_when).toBe("SDK upgraded to >= 3.0.0");
+    expect(freshWiki?.verified_at).toBe("2026-12-20");
+    expect(freshWiki?.stale).toBeUndefined();
+
+    const fact = results.find((r) => r.path === "facts/sdk-env.md");
+    expect(fact?.updated_at).toBe("2024-01-01");
+    expect(fact?.invalidate_when).toBeUndefined();
+    expect(fact?.stale).toBeUndefined();
+
+    // Simulate a legacy schema_version = "1" SQLite cache without metadata columns
+    const dbPath = engine.fts.getDbPath();
+    fs.unlinkSync(dbPath);
+    const legacyDb = openSqlite(dbPath);
+    try {
+      legacyDb.exec(`
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO meta (key, value) VALUES ('schema_version', '1');
+        CREATE TABLE docs (
+          path TEXT PRIMARY KEY,
+          id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          tags TEXT NOT NULL,
+          body TEXT NOT NULL,
+          mtime_ms REAL NOT NULL
+        );
+        CREATE VIRTUAL TABLE docs_fts USING fts5(path UNINDEXED, kind UNINDEXED, title, summary, tags, body);
+      `);
+    } finally {
+      legacyDb.close();
+    }
+
+    const upgraded = engine.search("SDK", "wiki", 10, fixedNow);
+    expect(upgraded.length).toBe(2);
+    expect(upgraded.find((r) => r.path === "wiki/stale-sdk.md")?.invalidate_when).toBe(
+      "SDK upgraded to >= 1.5.0",
+    );
+    expect(upgraded.find((r) => r.path === "wiki/stale-sdk.md")?.stale).toBe(true);
   });
 });

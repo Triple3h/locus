@@ -660,4 +660,81 @@ describe("MCP server protocol & 5-tool contract", () => {
       "mem_delete",
     ]);
   });
+
+  test("mem_index and mem_search expose invalidate_when, verified_at, and stale flag for applicability triage", () => {
+    const root = makeTempDir();
+    const server = new WikiMcpServer(root, "qoder");
+
+    server.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "mem_upsert",
+        arguments: {
+          path: "wiki/legacy-grpc.md",
+          title: "Legacy gRPC ARM64 Workaround",
+          summary: "Set TARGET_ARCH=arm64 on Apple Silicon",
+          content: "Required for gRPC 1.4.x native compilation.",
+          meta: {
+            tags: ["grpc", "arm64"],
+            invalidate_when: "gRPC upgraded to >= 1.5.0",
+            verified_at: "2020-01-01",
+          },
+        },
+      },
+    });
+    server.handleMessage({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "mem_upsert",
+        arguments: {
+          path: "wiki/current-grpc.md",
+          title: "Current gRPC Timeout Note",
+          summary: "Configure keepalive_time_ms for corp proxy",
+          content: "Set keepalive_time_ms=30000 behind internal L4 proxy.",
+          meta: {
+            tags: ["grpc"],
+            invalidate_when: "Proxy migrates to HTTP/3",
+          },
+        },
+      },
+    });
+
+    const indexResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "mem_index", arguments: { kind: "wiki" } },
+    });
+    const indexPayload = JSON.parse(
+      (indexResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ) as { entries: Array<Record<string, unknown>> };
+    const staleIdx = indexPayload.entries.find((e) => e.path === "wiki/legacy-grpc.md");
+    const freshIdx = indexPayload.entries.find((e) => e.path === "wiki/current-grpc.md");
+    expect(staleIdx?.invalidate_when).toBe("gRPC upgraded to >= 1.5.0");
+    expect(staleIdx?.verified_at).toBe("2020-01-01");
+    expect(staleIdx?.stale).toBe(true);
+    expect(freshIdx?.invalidate_when).toBe("Proxy migrates to HTTP/3");
+    expect(freshIdx?.stale).toBeUndefined();
+
+    const searchResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "mem_search", arguments: { query: "gRPC", kind: "wiki" } },
+    });
+    const searchPayload = JSON.parse(
+      (searchResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    ) as { results: Array<Record<string, unknown>> };
+    const staleSearch = searchPayload.results.find((r) => r.path === "wiki/legacy-grpc.md");
+    const freshSearch = searchPayload.results.find((r) => r.path === "wiki/current-grpc.md");
+    expect(staleSearch?.invalidate_when).toBe("gRPC upgraded to >= 1.5.0");
+    expect(staleSearch?.verified_at).toBe("2020-01-01");
+    expect(staleSearch?.stale).toBe(true);
+    expect(freshSearch?.invalidate_when).toBe("Proxy migrates to HTTP/3");
+    expect(freshSearch?.stale).toBeUndefined();
+  });
 });

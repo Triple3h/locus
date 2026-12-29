@@ -4,9 +4,9 @@ import { loadConfig } from "./config.js";
 import { findSimilarDocs } from "./guardrails.js";
 import { regenerateIndexMd, renderIndexMd } from "./indexer.js";
 import { countRawFiles, listDocs } from "./store.js";
-import type { LintIssue, LintReport, WikiDoc } from "./types.js";
+import type { DocKind, LintIssue, LintReport, WikiDoc } from "./types.js";
 
-function parseDateMs(dateStr?: string): number | null {
+export function parseDateMs(dateStr?: string): number | null {
   if (!dateStr) {
     return null;
   }
@@ -16,6 +16,22 @@ function parseDateMs(dateStr?: string): number | null {
   }
   const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   return Number.isNaN(ms) ? null : ms;
+}
+
+export function isWikiStale(
+  doc: { kind: DocKind; verifiedAt?: string; updatedAt?: string },
+  staleDays: number,
+  now = new Date(),
+): boolean {
+  if (doc.kind !== "wiki") {
+    return false;
+  }
+  const refMs = parseDateMs(doc.verifiedAt) ?? parseDateMs(doc.updatedAt);
+  if (refMs === null) {
+    return false;
+  }
+  const staleCutoffMs = now.getTime() - staleDays * 24 * 60 * 60 * 1000;
+  return refMs < staleCutoffMs;
 }
 
 function stripCodeBlocks(markdown: string): string {

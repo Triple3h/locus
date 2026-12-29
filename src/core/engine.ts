@@ -1,7 +1,7 @@
 import { loadConfig } from "./config.js";
 import { evaluateUpsertGuardrails } from "./guardrails.js";
 import { appendLog, FtsIndex, regenerateIndexMd } from "./indexer.js";
-import { runLint } from "./lint.js";
+import { isWikiStale, runLint } from "./lint.js";
 import {
   emptyTrashDir,
   getDoc,
@@ -72,8 +72,20 @@ export class WikiEngine {
     return readAllowedFile(this.rootDir, relPath);
   }
 
-  search(query: string, kind: QueryKind = "all", limit = 10): SearchResult[] {
-    return this.fts.search(query, kind, limit);
+  search(query: string, kind: QueryKind = "all", limit = 10, now = new Date()): SearchResult[] {
+    const config = loadConfig(this.rootDir);
+    return this.fts.search(query, kind, limit).map((item) => {
+      if (
+        isWikiStale(
+          { kind: item.kind, verifiedAt: item.verified_at, updatedAt: item.updated_at },
+          config.staleDays,
+          now,
+        )
+      ) {
+        return { ...item, stale: true };
+      }
+      return item;
+    });
   }
 
   upsert(input: UpsertInput): UpsertResult {

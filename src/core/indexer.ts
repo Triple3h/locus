@@ -4,7 +4,7 @@ import { openSqlite, type SqliteDatabase } from "./sqlite.js";
 import { listDocs } from "./store.js";
 import type { DocKind, QueryKind, SearchResult, WikiDoc } from "./types.js";
 
-const SCHEMA_VERSION = "1";
+const SCHEMA_VERSION = "2";
 const CJK_CHAR_RE = /([\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])/g;
 
 function escapeMarkdownCell(text: string): string {
@@ -237,6 +237,9 @@ export class FtsIndex {
           title TEXT NOT NULL,
           summary TEXT NOT NULL,
           tags TEXT NOT NULL,
+          invalidate_when TEXT,
+          verified_at TEXT,
+          updated_at TEXT,
           body TEXT NOT NULL,
           mtime_ms REAL NOT NULL
         );
@@ -259,8 +262,8 @@ export class FtsIndex {
 
   private upsertRow(db: SqliteDatabase, doc: WikiDoc): void {
     db.prepare(
-      `INSERT OR REPLACE INTO docs (path, id, kind, title, summary, tags, body, mtime_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO docs (path, id, kind, title, summary, tags, invalidate_when, verified_at, updated_at, body, mtime_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       doc.path,
       doc.id,
@@ -268,6 +271,9 @@ export class FtsIndex {
       doc.title,
       doc.summary,
       JSON.stringify(doc.tags),
+      doc.invalidateWhen ?? null,
+      doc.verifiedAt ?? null,
+      doc.updatedAt ?? null,
       doc.body,
       doc.mtimeMs,
     );
@@ -436,6 +442,9 @@ export class FtsIndex {
             d.title,
             d.summary,
             d.tags,
+            d.invalidate_when,
+            d.verified_at,
+            d.updated_at,
             d.body,
             bm25(docs_fts, 0.0, 0.0, 5.0, 3.0, 2.0, 1.0) AS rank_score
           FROM docs_fts
@@ -455,6 +464,9 @@ export class FtsIndex {
           title: string;
           summary: string;
           tags: string;
+          invalidate_when: string | null;
+          verified_at: string | null;
+          updated_at: string | null;
           body: string;
           rank_score: number;
         }>(...params);
@@ -469,7 +481,7 @@ export class FtsIndex {
           } catch {
             // ignore
           }
-          return {
+          const result: SearchResult = {
             path: row.path,
             id: row.id,
             kind: row.kind,
@@ -479,6 +491,16 @@ export class FtsIndex {
             score: Number((-row.rank_score).toFixed(4)),
             snippet: buildSnippet({ summary: row.summary, body: row.body }, trimmed),
           };
+          if (row.invalidate_when) {
+            result.invalidate_when = row.invalidate_when;
+          }
+          if (row.verified_at) {
+            result.verified_at = row.verified_at;
+          }
+          if (row.updated_at) {
+            result.updated_at = row.updated_at;
+          }
+          return result;
         });
       };
 

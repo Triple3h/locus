@@ -137,6 +137,10 @@ export interface SearchResult {
   title: string;
   summary: string;
   tags: string[];
+  invalidate_when?: string;
+  verified_at?: string;
+  updated_at?: string;
+  stale?: boolean;
   score: number;
   snippet: string;
 }

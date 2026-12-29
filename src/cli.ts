@@ -302,7 +302,11 @@ function main(): void {
         console.log(`Search "${query}" (${results.length} matches)`);
         for (const r of results) {
           const badge = r.kind === "fact" ? "FACT" : "WIKI";
-          console.log(`  [${badge}] ${r.path} — ${r.title} (score=${r.score})`);
+          const staleBadge = r.stale ? " [STALE]" : "";
+          console.log(`  [${badge}]${staleBadge} ${r.path} — ${r.title} (score=${r.score})`);
+          if (r.invalidate_when) {
+            console.log(`         invalidate_when: ${r.invalidate_when}`);
+          }
           if (r.snippet) {
             console.log(`         ${r.snippet}`);
           }
