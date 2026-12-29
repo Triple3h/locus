@@ -45,11 +45,13 @@ export function generateAntigravityBundle(
     ],
   };
 
+  // Antigravity expands ${PLUGIN_ROOT} in args/env, not in command;
+  // invoke via /usr/bin/env so the binary path stays portable and expanded.
   const mcpConfig = {
     mcpServers: {
       "wiki-mem": {
-        command: "${PLUGIN_ROOT}/bin/wiki-mem",
-        args: ["mcp", "--source", "antigravity"],
+        command: "/usr/bin/env",
+        args: ["${PLUGIN_ROOT}/bin/wiki-mem", "mcp", "--source", "antigravity"],
       },
     },
   };

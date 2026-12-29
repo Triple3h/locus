@@ -195,6 +195,12 @@ describe("harness bundle generators, isolated install & doctor", () => {
     expect(agyHooks["wiki-mem-facts"].SessionStart.length).toBe(1);
     expect(agyHooks["wiki-mem-facts"].PostToolUse).toBeUndefined();
 
+    const agyMcp = JSON.parse(
+      fs.readFileSync(path.join(agy.installedDir!, "mcp_config.json"), "utf8"),
+    );
+    expect(agyMcp.mcpServers["wiki-mem"].command).toBe("/usr/bin/env");
+    expect(agyMcp.mcpServers["wiki-mem"].args[0]).toBe("${PLUGIN_ROOT}/bin/wiki-mem");
+
     // 2. Qoder bundle-only
     const qoder = installQoder({
       binaryPath: binPath,
