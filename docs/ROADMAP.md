@@ -10,13 +10,13 @@
 - [x] 核验并固化 Batch 1 三端插件与 Hook 规范（`docs/HARNESS_ADAPTERS.md`）
 - [ ] 与用户确认存储默认路径（`~/.wiki-mem/`）及首批 `facts/` 模板内容
 
-## Phase 1：Core 内核与数据层（MVP）
-- [ ] 初始化 TypeScript 项目（Bun + Node 24 双兼容，`bun build --compile` 输出单二进制）
-- [ ] 实现 Markdown Store（frontmatter 解析/规范化、路径越界保护、`.trash/` 软删除）
-- [ ] 实现自动索引器：`index.md` 自动生成、`log.md` 审计流水、SQLite FTS5（BM25 检索 + 随时重建）
-- [ ] 实现工作区特征检测引擎（扫描 `facts/*.md` 的 `triggers.files` 与 `triggers.errorPatterns`，要求耗时 `<20ms`）
-- [ ] 实现容量守卫（软上限提醒）与 `wiki-mem init` / `wiki-mem lint` / `wiki-mem search` CLI
-- [ ] 补齐核心单元测试
+## Phase 1：Core 内核与数据层（MVP，已完成）
+- [x] 初始化 TypeScript 项目（Bun + Node 24 双兼容，`bun build --compile` 输出单二进制）
+- [x] 实现 Markdown Store（frontmatter 解析/规范化、路径越界保护、`.trash/` 软删除）
+- [x] 实现自动索引器：`index.md` 自动生成、`log.md` 审计流水、SQLite FTS5（BM25 检索 + 随时重建）
+- [x] 实现工作区特征检测引擎（扫描 `facts/*.md` 的 `triggers.files` 与 `triggers.errorPatterns`，要求耗时 `<20ms`）
+- [x] 实现容量守卫（软上限提醒）与 `wiki-mem init` / `wiki-mem lint` / `wiki-mem search` CLI
+- [x] 补齐核心单元测试
 
 ## Phase 2：极薄 MCP Server 与共用 Skill
 - [ ] 实现 `wiki-mem mcp`（stdio 传输，暴露 `mem_index`、`mem_get`、`mem_search`、`mem_upsert`、`mem_delete` 5 个确定性工具）

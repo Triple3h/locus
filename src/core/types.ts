@@ -1,0 +1,139 @@
+export type DocKind = "fact" | "wiki";
+export type QueryKind = DocKind | "all";
+
+export interface FactTriggers {
+  files?: string[];
+  errorPatterns?: string[];
+}
+
+export interface DocFrontmatter {
+  id: string;
+  kind: DocKind;
+  title: string;
+  summary: string;
+  tags?: string[];
+  triggers?: FactTriggers;
+  invalidate_when?: string;
+  verified_at?: string;
+  updated_at?: string;
+  extra?: Record<string, string | string[]>;
+}
+
+export interface WikiDoc {
+  path: string;
+  id: string;
+  kind: DocKind;
+  title: string;
+  summary: string;
+  tags: string[];
+  triggers?: FactTriggers;
+  invalidateWhen?: string;
+  verifiedAt?: string;
+  updatedAt?: string;
+  extra?: Record<string, string | string[]>;
+  body: string;
+  raw: string;
+  lineCount: number;
+  mtimeMs: number;
+}
+
+export interface WikiConfig {
+  maxFacts: number;
+  maxWiki: number;
+  maxLinesPerDoc: number;
+  staleDays: number;
+  trashRetentionDays: number;
+}
+
+export type GuardrailWarningCode =
+  | "MAX_FACTS_EXCEEDED"
+  | "MAX_WIKI_EXCEEDED"
+  | "DOC_TOO_LONG"
+  | "MISSING_INVALIDATE_WHEN"
+  | "MISSING_SUMMARY"
+  | "POSSIBLE_DUPLICATE";
+
+export interface GuardrailWarning {
+  code: GuardrailWarningCode;
+  message: string;
+  relatedPaths?: string[];
+}
+
+export interface UpsertMetaInput {
+  id?: string;
+  tags?: string[];
+  triggers?: FactTriggers;
+  invalidate_when?: string;
+  verified_at?: string;
+  updated_at?: string;
+  source?: string;
+  extra?: Record<string, string | string[]>;
+}
+
+export interface UpsertInput {
+  path: string;
+  title: string;
+  summary: string;
+  content: string;
+  meta?: UpsertMetaInput;
+}
+
+export interface UpsertResult {
+  doc: WikiDoc;
+  action: "created" | "updated";
+  warnings: GuardrailWarning[];
+}
+
+export interface DeleteResult {
+  path: string;
+  trashPath: string;
+  reason: string;
+}
+
+export interface SearchResult {
+  path: string;
+  id: string;
+  kind: DocKind;
+  title: string;
+  summary: string;
+  tags: string[];
+  score: number;
+  snippet: string;
+}
+
+export interface DetectionMatch {
+  factId: string;
+  path: string;
+  title: string;
+  summary: string;
+  matchedBy: "file" | "error";
+  matchedValue: string;
+}
+
+export type LintSeverity = "error" | "warn" | "info";
+
+export interface LintIssue {
+  code: string;
+  severity: LintSeverity;
+  path?: string;
+  message: string;
+  relatedPaths?: string[];
+}
+
+export interface LintReport {
+  rootDir: string;
+  checkedAt: string;
+  counts: {
+    facts: number;
+    wiki: number;
+    raw: number;
+  };
+  limits: {
+    maxFacts: number;
+    maxWiki: number;
+    maxLinesPerDoc: number;
+    staleDays: number;
+  };
+  issues: LintIssue[];
+  ok: boolean;
+}
