@@ -1,0 +1,236 @@
+# 多端插件适配规范（HARNESS_ADAPTERS）
+
+本文档固化 Batch 1 三个主力 Harness 的原生插件结构、Hook 协议差异与安装方式。所有路径与字段均已对照本机已安装版本核验。
+
+---
+
+## 1. 三端插件与 Hook 能力对照
+
+| 维度 | Qoder（CLI + Desktop） | Codex（Desktop） | Antigravity（Desktop） |
+| :--- | :--- | :--- | :--- |
+| **插件清单路径** | `.qoder-plugin/plugin.json` | `.codex-plugin/plugin.json` | 根目录 `plugin.json`（严格顶层字段白名单） |
+| **本地安装位置** | `qoder plugins install <dir>`（缓存于 `~/.qoder/plugins/`） | `~/.codex/plugins/` + `~/.codex/hooks.json` | `~/.gemini/config/plugins/wiki-mem/` |
+| **MCP 配置文件** | `.mcp.json` | 插件内 MCP 声明或 `config.toml` | `mcp_config.json` |
+| **Hook 配置文件** | `hooks/hooks.json` | `~/.codex/hooks.json`（需与现有 Hook 无损合并） | `hooks.json`（插件内置，自动与全局合并） |
+| **Skill 目录** | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` |
+| **插件根目录环境变量** | `${QODER_PLUGIN_ROOT}` | 建议使用绝对路径或 `$PATH` 中的 `wiki-mem` | `PLUGIN_ROOT` / `PLUGIN_DATA`（Hook CWD 即插件根目录） |
+| **Phase 1 接入事件** | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` |
+
+---
+
+## 2. Qoder（CLI + Desktop）适配规范
+
+Qoder CLI 与桌面端共用 `~/.qoder/` 插件体系，支持通过标准插件包一次性安装 Skill、MCP 与 Hooks。
+
+### 插件目录结构
+```text
+dist/plugins/qoder/
+├── .qoder-plugin/
+│   └── plugin.json
+├── .mcp.json
+├── hooks/
+│   └── hooks.json
+├── bin/
+│   └── wiki-mem               # 可执行二进制或启动脚本
+└── skills/
+    └── wiki-mem/
+        └── SKILL.md
+```
+
+### `hooks/hooks.json` 规范（已核验本机 `qoder-memory` 插件格式）
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+            "args": ["hook", "--harness", "qoder", "--event", "session-start"],
+            "name": "wiki-mem-session-start",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+            "args": ["hook", "--harness", "qoder", "--event", "post-tool-use"],
+            "name": "wiki-mem-post-tool-use",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### `.mcp.json` 规范
+```json
+{
+  "mcpServers": {
+    "wiki-mem": {
+      "command": "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+---
+
+## 3. Codex（Desktop）适配规范
+
+Codex Desktop 支持 `.codex-plugin/plugin.json` 插件包；同时本机已启用 `~/.codex/hooks.json`（当前存在其他工具如 Orca 的 Hook 项），因此 **Hook 安装必须采用幂等、无损合并策略**（按唯一标记识别并更新 `wiki-mem` 条目，严禁覆盖用户已有 Hook）。
+
+### 插件目录结构
+```text
+dist/plugins/codex/
+├── .codex-plugin/
+│   └── plugin.json
+├── mcp.json
+└── skills/
+    └── wiki-mem/
+        └── SKILL.md
+```
+
+### `.codex-plugin/plugin.json` 规范（已核验本机 Codex 插件格式）
+```json
+{
+  "name": "wiki-mem",
+  "version": "0.1.0",
+  "description": "Lean cross-harness agent memory backed by local Markdown wiki and deterministic facts.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Wiki Memory",
+    "shortDescription": "Local-first Markdown wiki & deterministic environment facts",
+    "category": "Productivity"
+  }
+}
+```
+
+### `~/.codex/hooks.json` 合并项规范（已核验本机结构）
+在 `hooks.SessionStart` 与 `hooks.PostToolUse` 数组中追加独立 handler 组，并自动创建 `.bak` 备份：
+```json
+{
+  "hooks": [
+    {
+      "type": "command",
+      "command": "wiki-mem hook --harness codex --event session-start",
+      "timeout": 3,
+      "statusMessage": "wiki-mem: checking workspace facts"
+    }
+  ]
+}
+```
+> **注意**：Codex Desktop 对本地非托管 Hook 首次运行可能需要用户在 UI 中确认信任。
+
+---
+
+## 4. Antigravity（Desktop）适配规范
+
+Antigravity 原生支持完整插件包（`plugin.json` + `mcp_config.json` + `hooks.json` + `skills/`），部署在 `~/.gemini/config/plugins/wiki-mem/`，无需手改 `~/.gemini/config/config.json`。
+
+### 插件目录结构
+```text
+dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
+├── plugin.json
+├── mcp_config.json
+├── hooks.json
+├── bin/
+│   └── wiki-mem
+└── skills/
+    └── wiki-mem/
+        └── SKILL.md
+```
+
+### `plugin.json` 规范（严格遵循允许的顶层字段）
+```json
+{
+  "name": "wiki-mem",
+  "displayName": "Wiki Memory",
+  "version": "0.1.0",
+  "description": "Lean cross-harness Markdown wiki and deterministic workspace fact routing.",
+  "suggestedPrompts": [
+    "查看当前 wiki-mem 中已记录的环境配置与经验目录",
+    "将刚才排查出的配置或暗坑整理并录入 wiki-mem",
+    "对我的 wiki-mem 知识库执行一次 Lint 体检，找出过时或重复条目"
+  ]
+}
+```
+
+### `hooks.json` 规范（已核验 `agy-customizations/docs/hooks.md`）
+注意 Antigravity 的 `hooks.json` 顶层键为**具名 Hook 名称**，且 `SessionStart` 为扁平数组、`PostToolUse` 为带 `matcher` 的分组数组：
+```json
+{
+  "wiki-mem-facts": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./bin/wiki-mem hook --harness antigravity --event session-start",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/wiki-mem hook --harness antigravity --event post-tool-use",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### Antigravity Hook 输入/输出契约（严格 protojson camelCase）
+- **stdin 关键字段**：`conversationId`、`cwd`、`workspacePaths`、`hookEventName`；`PostToolUse` 额外包含 `toolCall`、`error`。
+- **`SessionStart` stdout**（仅命中条件时返回，未命中输出 `{}`）：
+  ```json
+  {
+    "injectSteps": [
+      {
+        "systemMessage": {
+          "systemMessage": "[wiki-mem] Detected Java/Maven workspace. Internal Maven config: facts/maven.md (read via mem_get when needed)."
+        }
+      }
+    ]
+  }
+  ```
+- **`PostToolUse` stdout**：Antigravity `PostToolUse` 仅支持 `overwriteResult`（覆盖整个工具输出），为避免破坏原始报错上下文，**Antigravity 阶段 1 仅在 `SessionStart` 做条件注入**，`PostToolUse` 仅做静默诊断日志或不启用，待验证交互体验后再决定是否引入。
+
+---
+
+## 5. 内核统一 Hook 适配层设计
+
+为了不把各家 JSON 细节泄漏进核心逻辑，内核定义统一的内部事件结构：
+
+```ts
+export interface NormalizedHookInput {
+  harness: "qoder" | "codex" | "antigravity";
+  event: "session-start" | "post-tool-use";
+  sessionId: string;
+  cwd: string;
+  workspacePaths: string[];
+  toolError?: string;
+}
+
+export interface NormalizedHookOutput {
+  /** 需要注入的极短提示行（空数组表示 0 Token 静默放行） */
+  hints: string[];
+}
+```
+
+各 Adapter（`src/hooks/{qoder,codex,antigravity}.ts`）只做两件事：
+1. 将该 Harness 的 `stdin` JSON 解析为 `NormalizedHookInput`；
+2. 将 `NormalizedHookOutput` 序列化为该 Harness 严格认可的 `stdout` JSON（异常一律 fail-open 返回空对象，**绝不阻塞宿主正常执行**）。

@@ -1,0 +1,22 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Local caches & databases
+.cache/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# OS & editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.bak
+
+# Env & local overrides
+.env
+.env.local
