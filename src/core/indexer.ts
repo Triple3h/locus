@@ -180,17 +180,24 @@ export class FtsIndex {
 
   private openInitializedDb(): SqliteDatabase {
     fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
-    let db: SqliteDatabase;
+    let db: SqliteDatabase | undefined;
     try {
       db = openSqlite(this.dbPath);
       this.ensureSchema(db);
       return db;
     } catch {
+      if (db) {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+      }
       // Corrupted cache DB: delete and recreate cleanly
       this.removeCacheFiles();
-      db = openSqlite(this.dbPath);
-      this.ensureSchema(db);
-      return db;
+      const freshDb = openSqlite(this.dbPath);
+      this.ensureSchema(freshDb);
+      return freshDb;
     }
   }
 
