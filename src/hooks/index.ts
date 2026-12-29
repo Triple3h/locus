@@ -14,7 +14,7 @@ export function isHookEventName(value: string): value is HookEventName {
   return value === "session-start" || value === "post-tool-use";
 }
 
-function safeParseJsonObject(raw: string): Record<string, unknown> {
+function safeParseJsonObject(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim();
   if (!trimmed) {
     return {};
@@ -24,9 +24,9 @@ function safeParseJsonObject(raw: string): Record<string, unknown> {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
-    return {};
+    return null;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -38,6 +38,9 @@ export function handleHook(
 ): string {
   try {
     const payload = safeParseJsonObject(rawStdin);
+    if (payload === null) {
+      return "{}";
+    }
 
     let normalized;
     if (harness === "antigravity") {

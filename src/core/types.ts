@@ -1,10 +1,14 @@
 export type DocKind = "fact" | "wiki";
 export type QueryKind = DocKind | "all";
+export type RecallMode = "balanced" | "strict";
 
-export interface FactTriggers {
+export interface DocTriggers {
   files?: string[];
+  deps?: string[];
   errorPatterns?: string[];
 }
+
+export type FactTriggers = DocTriggers;
 
 export interface DocFrontmatter {
   id: string;
@@ -12,7 +16,7 @@ export interface DocFrontmatter {
   title: string;
   summary: string;
   tags?: string[];
-  triggers?: FactTriggers;
+  triggers?: DocTriggers;
   invalidate_when?: string;
   verified_at?: string;
   updated_at?: string;
@@ -26,7 +30,7 @@ export interface WikiDoc {
   title: string;
   summary: string;
   tags: string[];
-  triggers?: FactTriggers;
+  triggers?: DocTriggers;
   invalidateWhen?: string;
   verifiedAt?: string;
   updatedAt?: string;
@@ -43,6 +47,8 @@ export interface WikiConfig {
   maxLinesPerDoc: number;
   staleDays: number;
   trashRetentionDays: number;
+  recallMode: RecallMode;
+  maxTopicHintChars: number;
 }
 
 export type GuardrailWarningCode =
@@ -103,10 +109,11 @@ export interface SearchResult {
 
 export interface DetectionMatch {
   factId: string;
+  docKind: DocKind;
   path: string;
   title: string;
   summary: string;
-  matchedBy: "file" | "error";
+  matchedBy: "file" | "dep" | "error";
   matchedValue: string;
 }
 

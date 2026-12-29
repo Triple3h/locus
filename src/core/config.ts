@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { WikiConfig } from "./types.js";
+import type { RecallMode, WikiConfig } from "./types.js";
 
 export const DEFAULT_CONFIG: WikiConfig = {
   maxFacts: 20,
@@ -9,6 +9,8 @@ export const DEFAULT_CONFIG: WikiConfig = {
   maxLinesPerDoc: 120,
   staleDays: 90,
   trashRetentionDays: 30,
+  recallMode: "balanced",
+  maxTopicHintChars: 240,
 };
 
 export function expandHome(inputPath: string): string {
@@ -33,6 +35,13 @@ function positiveInt(value: unknown, fallback: number): number {
   return fallback;
 }
 
+function parseRecallMode(value: unknown, fallback: RecallMode): RecallMode {
+  if (value === "balanced" || value === "strict") {
+    return value;
+  }
+  return fallback;
+}
+
 export function loadConfig(rootDir: string): WikiConfig {
   const configPath = path.join(rootDir, "config.json");
   if (!fs.existsSync(configPath)) {
@@ -46,6 +55,8 @@ export function loadConfig(rootDir: string): WikiConfig {
       maxLinesPerDoc: positiveInt(parsed.maxLinesPerDoc, DEFAULT_CONFIG.maxLinesPerDoc),
       staleDays: positiveInt(parsed.staleDays, DEFAULT_CONFIG.staleDays),
       trashRetentionDays: positiveInt(parsed.trashRetentionDays, DEFAULT_CONFIG.trashRetentionDays),
+      recallMode: parseRecallMode(parsed.recallMode, DEFAULT_CONFIG.recallMode),
+      maxTopicHintChars: positiveInt(parsed.maxTopicHintChars, DEFAULT_CONFIG.maxTopicHintChars),
     };
   } catch {
     return { ...DEFAULT_CONFIG };

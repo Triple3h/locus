@@ -25,7 +25,7 @@
 **WikiMem 做减法设计**——融合 Karpathy「LLM Wiki」范式、渐进式披露与确定性环境检测，围绕**记忆三律**构建：
 
 1. **文本即真相（Plain Text as Truth）**：所有记忆以纯 Markdown 存放在本地 **Vault（`~/.wiki-mem/`）**，人类可用 Obsidian / VS Code / Git 直接读写与同步；SQLite FTS5 仅作随时可删可重建的派生缓存。
-2. **静默待命，条件唤醒（Silent Until Needed）**：原生 `SessionStart` / `PostToolUse` Hook 在 `<20ms` 内完成零 LLM 特征检测——命中 `pom.xml` 等特征文件时仅注入 1 行指针，普通仓库 **0 Token 静默**。
+2. **静默待命，条件唤醒（Silent Until Needed）**：原生 `SessionStart` / `PostToolUse` Hook 在 `<20ms` 内完成零 LLM 确定性检测——支持根目录与 Depth-2 Monorepo 文件特征、`package.json`/`pom.xml`/`go.mod`/`pyproject.toml`/`Cargo.toml` 依赖包匹配（`triggers.deps`），以及可选的 1 行极简主题索引（`recallMode: "balanced"`，~30–50 Token；也可切回 `"strict"` 模式彻底 0 Token 静默）。
 3. **策展而非囤积（Curated, Not Hoarded）**：绝不后台自动总结对话；仅收录确定性 **Fact Cards** 与通过“2 次法则”的 **Wiki Pages**（必带 `invalidate_when` 失效条件），并由软上限护栏与 `lint` 持续防臃肿。
 
 ---

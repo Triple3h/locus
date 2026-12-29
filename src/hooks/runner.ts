@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { detectErrorFacts, detectWorkspaceFacts } from "../core/detector.js";
+import { loadConfig } from "../core/config.js";
+import {
+  buildVaultTopicHint,
+  detectErrorDocs,
+  detectWorkspaceDocs,
+} from "../core/detector.js";
 import type { NormalizedHookInput, NormalizedHookOutput } from "./types.js";
 
 const MAX_SESSION_START_HINTS = 3;
@@ -81,22 +86,28 @@ export function runHookLogic(
       ...(input.cwd ? [input.cwd] : []),
     ].filter((p) => p.trim().length > 0);
 
-    if (candidateDirs.length === 0) {
-      return { hints: [] };
+    const matches =
+      candidateDirs.length > 0
+        ? detectWorkspaceDocs(rootDir, candidateDirs).slice(0, MAX_SESSION_START_HINTS)
+        : [];
+
+    const hints = matches.map((m) => {
+      const target = m.matchedBy === "dep" ? `dep:${m.matchedValue}` : m.matchedValue;
+      return `[wiki-mem] Match ${target} -> ${m.path} ("${m.title}") — call mem_get if needed.`;
+    });
+
+    const config = loadConfig(rootDir);
+    if (config.recallMode === "balanced") {
+      const excludeIds = new Set(matches.map((m) => m.factId));
+      const topicHint = buildVaultTopicHint(rootDir, {
+        excludeIds,
+        maxChars: config.maxTopicHintChars,
+      });
+      if (topicHint) {
+        hints.push(topicHint);
+      }
     }
 
-    const matches = detectWorkspaceFacts(rootDir, candidateDirs).slice(
-      0,
-      MAX_SESSION_START_HINTS,
-    );
-    if (matches.length === 0) {
-      return { hints: [] };
-    }
-
-    const hints = matches.map(
-      (m) =>
-        `[wiki-mem] Match ${m.matchedValue} -> ${m.path} ("${m.title}") — call mem_get if needed.`,
-    );
     return { hints };
   }
 
@@ -105,7 +116,7 @@ export function runHookLogic(
     return { hints: [] };
   }
 
-  const matches = detectErrorFacts(rootDir, input.toolError);
+  const matches = detectErrorDocs(rootDir, input.toolError);
   if (matches.length === 0) {
     return { hints: [] };
   }

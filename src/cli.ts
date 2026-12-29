@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { resolveWikiDir } from "./core/config.js";
+import { loadConfig, resolveWikiDir } from "./core/config.js";
 import { WikiEngine } from "./core/engine.js";
 import type { QueryKind } from "./core/types.js";
 import { handleHook, isHarnessName, isHookEventName } from "./hooks/index.js";
@@ -173,6 +173,7 @@ function main(): void {
   switch (parsed.command) {
     case "status": {
       const initialized = fs.existsSync(rootDir);
+      const config = loadConfig(rootDir);
       const lint = initialized ? engine.lint() : null;
       const doctor = runDoctor({ rootDir });
       const ftsReady = fs.existsSync(engine.fts.getDbPath());
@@ -183,6 +184,7 @@ function main(): void {
         version: VERSION,
         vault: rootDir,
         initialized,
+        recallMode: config.recallMode,
         counts: lint?.counts ?? { facts: 0, wiki: 0, raw: 0 },
         limits: lint?.limits ?? { maxFacts: 20, maxWiki: 60, maxLinesPerDoc: 120, staleDays: 90 },
         ftsCacheReady: ftsReady,
@@ -204,7 +206,7 @@ function main(): void {
             `Wiki       ${renderCapacityBar(lint.counts.wiki, lint.limits.maxWiki)} ${lint.counts.wiki}/${lint.limits.maxWiki}  (Raw: ${lint.counts.raw})`,
           );
           console.log(
-            `Cache      FTS5 ${ftsReady ? "✓ ready" : "! cold (auto-builds on search)"} · Lint issues: ${lint.issues.length}`,
+            `Recall     ${config.recallMode} (maxTopicHintChars=${config.maxTopicHintChars}) · FTS5 ${ftsReady ? "✓ ready" : "! cold"} · Lint issues: ${lint.issues.length}`,
           );
         }
         const harnessSummary = harnessChecks

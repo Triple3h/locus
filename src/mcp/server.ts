@@ -147,9 +147,14 @@ export const MCP_TOOLS = [
             },
             triggers: {
               type: "object",
-              description: "Deterministic triggers (for facts/ pages only).",
+              description:
+                "Deterministic hook triggers (supported on both facts/ and wiki/): workspace files, project dependencies, and error regexes.",
               properties: {
                 files: {
+                  type: "array",
+                  items: { type: "string" },
+                },
+                deps: {
                   type: "array",
                   items: { type: "string" },
                 },
@@ -250,11 +255,19 @@ function parseUpsertMeta(raw: unknown, defaultSource: string): UpsertMetaInput {
   if (obj.triggers && typeof obj.triggers === "object" && !Array.isArray(obj.triggers)) {
     const t = obj.triggers as Record<string, unknown>;
     const files = asStringArray(t.files);
+    const deps = asStringArray(t.deps);
     const errorPatterns = asStringArray(t.errorPatterns);
-    if ((files && files.length > 0) || (errorPatterns && errorPatterns.length > 0)) {
+    if (
+      (files && files.length > 0) ||
+      (deps && deps.length > 0) ||
+      (errorPatterns && errorPatterns.length > 0)
+    ) {
       triggers = {};
       if (files && files.length > 0) {
         triggers.files = files;
+      }
+      if (deps && deps.length > 0) {
+        triggers.deps = deps;
       }
       if (errorPatterns && errorPatterns.length > 0) {
         triggers.errorPatterns = errorPatterns;

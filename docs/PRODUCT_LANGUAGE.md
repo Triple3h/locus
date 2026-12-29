@@ -66,9 +66,11 @@
 
 ### 4.2 各端模板
 - **Hook 条件注入（极简 1 行指针）**：
-  - `SessionStart`：`[wiki-mem] Match <file> -> <path> ("<title>") — call mem_get if needed.`
+  - `SessionStart`（文件命中）：`[wiki-mem] Match <file> -> <path> ("<title>") — call mem_get if needed.`
+  - `SessionStart`（依赖命中）：`[wiki-mem] Match dep:<pkg> -> <path> ("<title>") — call mem_get if needed.`
+  - `SessionStart`（`recallMode: "balanced"` 主题意识，仅 ~30–50 Token）：`[wiki-mem] Vault topics (call mem_search/mem_get only if relevant): <topic1>, <topic2>`
   - `PostToolUse`：`[wiki-mem] Error matched <path> ("<title>") — call mem_get for known fix.`
-  - 未命中：严格输出 `{}`（0 Token）。
+  - 空库或 `recallMode: "strict"` 未命中：严格输出 `{}`（0 Token）。
 - **CLI 状态符号**：
   - `✓` 正常 / 已就绪
   - `!` 软护栏提醒 / 未安装（非致命）

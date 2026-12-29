@@ -29,8 +29,8 @@ description: Access and curate the local WikiMem Vault (~/.wiki-mem/) — determ
   2. You confirm a reusable cross-project pitfall (2-times rule) and the user agrees to save it.
 - **Always check first**: call `mem_index` or `mem_search` before writing. Prefer updating and merging an existing card/page over creating a new fragment.
 - **Required contract**:
-  - **Fact Cards (`facts/*.md`)**: concise `summary` + deterministic `meta.triggers` (`files` and/or `errorPatterns`) so hooks route with 0-token overhead on unrelated repos.
-  - **Wiki Pages (`wiki/*.md`)**: concise `summary`, focused `tags`, and a concrete `meta.invalidate_when` condition stating when the page should be retired.
+  - **Fact Cards (`facts/*.md`)**: concise `summary` + deterministic `meta.triggers` (`files`, `deps`, and/or `errorPatterns`) so hooks route with minimal overhead.
+  - **Wiki Pages (`wiki/*.md`)**: concise `summary`, focused `tags`, a concrete `meta.invalidate_when` condition, and optional `meta.triggers` (`deps` / `files` / `errorPatterns`) when tied to a specific stack or library.
   - Keep pages concise (`<= 120` lines). If `mem_upsert` returns guardrail `warnings`, surface them to the user and suggest merging or running a Lint pass.
 
 ## 4. Maintain Discipline (Lint & Prune)

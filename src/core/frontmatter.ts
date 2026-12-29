@@ -260,13 +260,17 @@ function normalizeTriggers(triggers?: FactTriggers): FactTriggers | undefined {
     return undefined;
   }
   const files = triggers.files?.map((s) => s.trim()).filter(Boolean) ?? [];
+  const deps = triggers.deps?.map((s) => s.trim()).filter(Boolean) ?? [];
   const errorPatterns = triggers.errorPatterns?.map((s) => s.trim()).filter(Boolean) ?? [];
-  if (files.length === 0 && errorPatterns.length === 0) {
+  if (files.length === 0 && deps.length === 0 && errorPatterns.length === 0) {
     return undefined;
   }
   const out: FactTriggers = {};
   if (files.length > 0) {
     out.files = files;
+  }
+  if (deps.length > 0) {
+    out.deps = deps;
   }
   if (errorPatterns.length > 0) {
     out.errorPatterns = errorPatterns;
@@ -293,6 +297,9 @@ export function serializeFrontmatter(meta: DocFrontmatter): string {
     lines.push("triggers:");
     if (triggers.files && triggers.files.length > 0) {
       lines.push(`  files: ${formatInlineStringArray(triggers.files)}`);
+    }
+    if (triggers.deps && triggers.deps.length > 0) {
+      lines.push(`  deps: ${formatInlineStringArray(triggers.deps)}`);
     }
     if (triggers.errorPatterns && triggers.errorPatterns.length > 0) {
       lines.push(`  errorPatterns: ${formatInlineStringArray(triggers.errorPatterns)}`);

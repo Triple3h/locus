@@ -177,13 +177,17 @@ function parseTriggers(value: unknown): FactTriggers | undefined {
   }
   const obj = value as Record<string, unknown>;
   const files = asStringArray(obj.files);
+  const deps = asStringArray(obj.deps);
   const errorPatterns = asStringArray(obj.errorPatterns);
-  if (files.length === 0 && errorPatterns.length === 0) {
+  if (files.length === 0 && deps.length === 0 && errorPatterns.length === 0) {
     return undefined;
   }
   const triggers: FactTriggers = {};
   if (files.length > 0) {
     triggers.files = files;
+  }
+  if (deps.length > 0) {
+    triggers.deps = deps;
   }
   if (errorPatterns.length > 0) {
     triggers.errorPatterns = errorPatterns;
@@ -398,7 +402,7 @@ export function writeDocFile(
     title: input.title.trim(),
     summary: input.summary.trim(),
     tags: input.meta?.tags ?? existingDoc?.tags,
-    triggers: kind === "fact" ? (input.meta?.triggers ?? existingDoc?.triggers) : undefined,
+    triggers: input.meta?.triggers ?? existingDoc?.triggers,
     invalidate_when:
       kind === "wiki"
         ? (input.meta?.invalidate_when ?? existingDoc?.invalidateWhen)

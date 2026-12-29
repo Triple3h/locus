@@ -154,7 +154,7 @@ export function runLint(
       }
     }
 
-    if (doc.kind === "fact" && doc.triggers?.errorPatterns) {
+    if (doc.triggers?.errorPatterns) {
       for (const pattern of doc.triggers.errorPatterns) {
         try {
           // Validate regex syntax so hooks never crash at runtime
