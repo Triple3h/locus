@@ -4,6 +4,7 @@ import { resolveWikiDir } from "./core/config.js";
 import { WikiEngine } from "./core/engine.js";
 import type { QueryKind } from "./core/types.js";
 import { handleHook, isHarnessName, isHookEventName } from "./hooks/index.js";
+import { WikiMcpServer } from "./mcp/server.js";
 
 const VERSION = "0.1.0";
 
@@ -15,10 +16,12 @@ Usage:
   wiki-mem search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
   wiki-mem lint [--dir <path>] [--fix-index] [--json]
   wiki-mem hook --harness <qoder|codex|antigravity> --event <session-start|post-tool-use> [--dir <path>]
+  wiki-mem mcp [--source <harness>] [--dir <path>]
   wiki-mem --version | --help
 
 Environment:
-  WIKI_MEM_DIR   Override default wiki directory (~/.wiki-mem)
+  WIKI_MEM_DIR     Override default wiki directory (~/.wiki-mem)
+  WIKI_MEM_SOURCE  Default source label for MCP audit logs
 `;
 
 interface ParsedArgs {
@@ -27,7 +30,7 @@ interface ParsedArgs {
   flags: Record<string, string | boolean>;
 }
 
-const VALUE_FLAGS = new Set(["dir", "kind", "limit", "harness", "event"]);
+const VALUE_FLAGS = new Set(["dir", "kind", "limit", "harness", "event", "source"]);
 
 function parseArgv(argv: string[]): ParsedArgs {
   const positionals: string[] = [];
@@ -116,6 +119,14 @@ function main(): void {
     const stdin = readStdinSync();
     const out = handleHook(harness, event, stdin, rootDir);
     process.stdout.write(`${out}\n`);
+    return;
+  }
+
+  if (parsed.command === "mcp") {
+    const source =
+      getStringFlag(parsed.flags, "source") ?? process.env.WIKI_MEM_SOURCE ?? "mcp";
+    const server = new WikiMcpServer(rootDir, source);
+    server.startStdio();
     return;
   }
 

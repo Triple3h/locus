@@ -1,0 +1,531 @@
+import readline from "node:readline";
+import { WikiEngine } from "../core/engine.js";
+import type { FactTriggers, QueryKind, UpsertMetaInput } from "../core/types.js";
+
+const SERVER_NAME = "wiki-mem";
+const SERVER_VERSION = "0.1.0";
+const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
+const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+
+const SERVER_INSTRUCTIONS =
+  "wiki-mem is a local, auditable Markdown knowledge base (~/.wiki-mem/). " +
+  "Use progressive disclosure: call mem_index or mem_search before mem_get. " +
+  "Only call mem_upsert when the user asks to remember something or approves recording a verified cross-project lesson; " +
+  "check existing pages first and prefer merging over creating fragments. Do not store temporary session handoff state here.";
+
+export interface JsonRpcRequest {
+  jsonrpc: "2.0";
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: "2.0";
+  id: string | number | null;
+  result?: unknown;
+  error?: {
+    code: number;
+    message: string;
+    data?: unknown;
+  };
+}
+
+interface McpToolCallResult {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: boolean;
+}
+
+export const MCP_TOOLS = [
+  {
+    name: "mem_index",
+    description:
+      "List the concise directory of local wiki-mem facts and wiki entries (path, id, title, summary, tags). Use this to browse available memory before reading full pages with mem_get.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["fact", "wiki", "all"],
+          description: "Filter entries by kind: 'fact', 'wiki', or 'all' (default).",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+  },
+  {
+    name: "mem_get",
+    description:
+      "Read the full Markdown content of a single file inside ~/.wiki-mem/ (facts/, wiki/, raw/, index.md, or log.md). Paths outside the wiki directory are blocked.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description:
+            "Relative path inside ~/.wiki-mem/, e.g. 'facts/maven.md' or 'wiki/grpc-arm64.md'.",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+  },
+  {
+    name: "mem_search",
+    description:
+      "Search local wiki-mem Markdown documents using SQLite FTS5 with BM25 ranking (supports English and Chinese). Returns matching paths, titles, scores, and snippets.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search keywords (English, Chinese, or mixed).",
+        },
+        kind: {
+          type: "string",
+          enum: ["fact", "wiki", "all"],
+          description: "Optional kind filter (default 'all').",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          description: "Maximum results to return (default 10, max 50).",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+  },
+  {
+    name: "mem_upsert",
+    description:
+      "Create or update a Markdown document under facts/ or wiki/. Normalizes frontmatter, refreshes index.md and SQLite FTS5, appends log.md, and returns guardrail warnings. Always check mem_index/mem_search first and prefer merging into existing pages.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description:
+            "Target relative path under facts/ or wiki/ ending with .md (e.g. 'facts/maven.md').",
+        },
+        title: {
+          type: "string",
+          description: "Clear, concise document title.",
+        },
+        summary: {
+          type: "string",
+          description: "One-line summary shown in index.md and search results.",
+        },
+        content: {
+          type: "string",
+          description: "Markdown body content (without YAML frontmatter).",
+        },
+        meta: {
+          type: "object",
+          description: "Optional structured metadata.",
+          properties: {
+            id: { type: "string" },
+            tags: {
+              type: "array",
+              items: { type: "string" },
+            },
+            triggers: {
+              type: "object",
+              description: "Deterministic triggers (for facts/ pages only).",
+              properties: {
+                files: {
+                  type: "array",
+                  items: { type: "string" },
+                },
+                errorPatterns: {
+                  type: "array",
+                  items: { type: "string" },
+                },
+              },
+              additionalProperties: false,
+            },
+            invalidate_when: {
+              type: "string",
+              description: "Condition under which a wiki/ lesson becomes obsolete.",
+            },
+            verified_at: {
+              type: "string",
+              description: "ISO date YYYY-MM-DD when last verified.",
+            },
+            updated_at: {
+              type: "string",
+              description: "ISO date YYYY-MM-DD when last updated.",
+            },
+            source: {
+              type: "string",
+              description: "Caller/harness identifier for audit log.",
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+      required: ["path", "title", "summary", "content"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+  },
+  {
+    name: "mem_delete",
+    description:
+      "Soft-delete an obsolete document under facts/ or wiki/ by moving it to .trash/ (recoverable for 30 days), and update index.md, log.md, and FTS5.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Relative path under facts/ or wiki/ ending with .md.",
+        },
+        reason: {
+          type: "string",
+          description: "Short audit reason for deleting this document.",
+        },
+        source: {
+          type: "string",
+          description: "Optional caller/harness identifier for audit log.",
+        },
+      },
+      required: ["path", "reason"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    },
+  },
+] as const;
+
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function asStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.map((item) => String(item).trim()).filter(Boolean);
+}
+
+function parseQueryKind(value: unknown): QueryKind {
+  if (value === undefined || value === null || value === "" || value === "all") {
+    return "all";
+  }
+  if (value === "fact" || value === "wiki") {
+    return value;
+  }
+  throw new Error(`Invalid kind '${String(value)}'. Expected 'fact', 'wiki', or 'all'.`);
+}
+
+function parseUpsertMeta(raw: unknown, defaultSource: string): UpsertMetaInput {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { source: defaultSource };
+  }
+  const obj = raw as Record<string, unknown>;
+  let triggers: FactTriggers | undefined;
+  if (obj.triggers && typeof obj.triggers === "object" && !Array.isArray(obj.triggers)) {
+    const t = obj.triggers as Record<string, unknown>;
+    const files = asStringArray(t.files);
+    const errorPatterns = asStringArray(t.errorPatterns);
+    if ((files && files.length > 0) || (errorPatterns && errorPatterns.length > 0)) {
+      triggers = {};
+      if (files && files.length > 0) {
+        triggers.files = files;
+      }
+      if (errorPatterns && errorPatterns.length > 0) {
+        triggers.errorPatterns = errorPatterns;
+      }
+    }
+  }
+
+  return {
+    id: asString(obj.id),
+    tags: asStringArray(obj.tags),
+    triggers,
+    invalidate_when: asString(obj.invalidate_when),
+    verified_at: asString(obj.verified_at),
+    updated_at: asString(obj.updated_at),
+    source: asString(obj.source)?.trim() || defaultSource,
+  };
+}
+
+function okToolResult(payload: unknown): McpToolCallResult {
+  return {
+    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+  };
+}
+
+function errorToolResult(message: string): McpToolCallResult {
+  return {
+    content: [{ type: "text", text: `Error: ${message}` }],
+    isError: true,
+  };
+}
+
+export class WikiMcpServer {
+  private readonly engine: WikiEngine;
+  private readonly defaultSource: string;
+
+  constructor(rootDir: string, defaultSource = "mcp") {
+    this.engine = new WikiEngine(rootDir);
+    this.defaultSource = defaultSource;
+  }
+
+  handleMessage(raw: unknown): JsonRpcResponse | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Invalid Request" },
+      };
+    }
+
+    const req = raw as Partial<JsonRpcRequest>;
+    const hasId = req.id !== undefined;
+    const id = req.id ?? null;
+
+    if (req.jsonrpc !== "2.0" || typeof req.method !== "string") {
+      if (!hasId) {
+        return null;
+      }
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32600, message: "Invalid JSON-RPC 2.0 request" },
+      };
+    }
+
+    // Notifications (no id) never receive a JSON-RPC response
+    if (!hasId || req.method.startsWith("notifications/")) {
+      return null;
+    }
+
+    const params =
+      req.params && typeof req.params === "object" && !Array.isArray(req.params)
+        ? req.params
+        : {};
+
+    switch (req.method) {
+      case "initialize": {
+        const clientVersion = asString(params.protocolVersion);
+        const protocolVersion =
+          clientVersion && SUPPORTED_PROTOCOL_VERSIONS.has(clientVersion)
+            ? clientVersion
+            : DEFAULT_PROTOCOL_VERSION;
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            protocolVersion,
+            capabilities: {
+              tools: {},
+            },
+            serverInfo: {
+              name: SERVER_NAME,
+              version: SERVER_VERSION,
+            },
+            instructions: SERVER_INSTRUCTIONS,
+          },
+        };
+      }
+
+      case "ping": {
+        return { jsonrpc: "2.0", id, result: {} };
+      }
+
+      case "tools/list": {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            tools: MCP_TOOLS,
+          },
+        };
+      }
+
+      case "tools/call": {
+        const toolName = asString(params.name);
+        const args =
+          params.arguments &&
+          typeof params.arguments === "object" &&
+          !Array.isArray(params.arguments)
+            ? (params.arguments as Record<string, unknown>)
+            : {};
+        if (!toolName) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: "Missing tool name" },
+          };
+        }
+        const toolResult = this.callTool(toolName, args);
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolResult,
+        };
+      }
+
+      default: {
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32601, message: `Method not found: ${req.method}` },
+        };
+      }
+    }
+  }
+
+  callTool(name: string, args: Record<string, unknown>): McpToolCallResult {
+    try {
+      switch (name) {
+        case "mem_index": {
+          const kind = parseQueryKind(args.kind);
+          const entries = this.engine.list(kind).map((d) => ({
+            id: d.id,
+            kind: d.kind,
+            path: d.path,
+            title: d.title,
+            summary: d.summary,
+            tags: d.tags,
+            updated_at: d.updatedAt,
+            verified_at: d.verifiedAt,
+          }));
+          return okToolResult({
+            rootDir: this.engine.rootDir,
+            count: entries.length,
+            entries,
+          });
+        }
+
+        case "mem_get": {
+          const relPath = asString(args.path);
+          if (!relPath) {
+            return errorToolResult("Missing required argument 'path'.");
+          }
+          const file = this.engine.readFile(relPath);
+          if (!file) {
+            return errorToolResult(`Document not found: ${relPath}`);
+          }
+          return okToolResult(file);
+        }
+
+        case "mem_search": {
+          const query = asString(args.query);
+          if (!query || !query.trim()) {
+            return errorToolResult("Missing required argument 'query'.");
+          }
+          const kind = parseQueryKind(args.kind);
+          const rawLimit = typeof args.limit === "number" ? args.limit : 10;
+          const results = this.engine.search(query, kind, rawLimit);
+          return okToolResult({
+            query,
+            kind,
+            count: results.length,
+            results,
+          });
+        }
+
+        case "mem_upsert": {
+          const relPath = asString(args.path);
+          const title = asString(args.title);
+          const summary = asString(args.summary);
+          const content = asString(args.content);
+          if (!relPath || !title || summary === undefined || content === undefined) {
+            return errorToolResult(
+              "Required arguments for mem_upsert: 'path', 'title', 'summary', 'content'.",
+            );
+          }
+          const meta = parseUpsertMeta(args.meta, this.defaultSource);
+          const result = this.engine.upsert({
+            path: relPath,
+            title,
+            summary,
+            content,
+            meta,
+          });
+          return okToolResult({
+            action: result.action,
+            path: result.doc.path,
+            id: result.doc.id,
+            kind: result.doc.kind,
+            lineCount: result.doc.lineCount,
+            warnings: result.warnings,
+          });
+        }
+
+        case "mem_delete": {
+          const relPath = asString(args.path);
+          const reason = asString(args.reason);
+          if (!relPath || !reason || !reason.trim()) {
+            return errorToolResult("Required arguments for mem_delete: 'path' and 'reason'.");
+          }
+          const source = asString(args.source)?.trim() || this.defaultSource;
+          const result = this.engine.delete(relPath, reason, source);
+          return okToolResult(result);
+        }
+
+        default: {
+          return errorToolResult(`Unknown tool: ${name}`);
+        }
+      }
+    } catch (err) {
+      return errorToolResult((err as Error).message);
+    }
+  }
+
+  startStdio(): void {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      crlfDelay: Infinity,
+    });
+
+    rl.on("line", (line) => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        const errResp: JsonRpcResponse = {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "Parse error" },
+        };
+        process.stdout.write(`${JSON.stringify(errResp)}\n`);
+        return;
+      }
+
+      const response = this.handleMessage(parsed);
+      if (response) {
+        process.stdout.write(`${JSON.stringify(response)}\n`);
+      }
+    });
+  }
+}

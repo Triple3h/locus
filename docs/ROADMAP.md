@@ -18,10 +18,10 @@
 - [x] 实现容量守卫（软上限提醒）与 `wiki-mem init` / `wiki-mem lint` / `wiki-mem search` CLI
 - [x] 补齐核心单元测试
 
-## Phase 2：极薄 MCP Server 与共用 Skill
-- [ ] 实现 `wiki-mem mcp`（stdio 传输，暴露 `mem_index`、`mem_get`、`mem_search`、`mem_upsert`、`mem_delete` 5 个确定性工具）
-- [ ] 编写三端共用的 `shared/skills/wiki-mem/SKILL.md`（Query / Ingest / Lint 纪律，明确与 `handoff` 边界）
-- [ ] 验证端到端 MCP 调用与 `index.md` / `log.md` 自动一致性
+## Phase 2：极薄 MCP Server 与共用 Skill（已完成）
+- [x] 实现 `wiki-mem mcp`（stdio 传输，暴露 `mem_index`、`mem_get`、`mem_search`、`mem_upsert`、`mem_delete` 5 个确定性工具）
+- [x] 编写三端共用的 `shared/skills/wiki-mem/SKILL.md`（Query / Ingest / Lint 纪律，明确与 `handoff` 边界）
+- [x] 验证端到端 MCP 调用与 `index.md` / `log.md` 自动一致性
 
 ## Phase 3：Batch 1 三端插件外壳与真机联调
 - [ ] **Antigravity Desktop 插件**：生成 `dist/plugins/antigravity/`，验证 `SessionStart` 条件注入（Java/Maven 项目命中、非 Java 项目 0 Token 静默）与 MCP 读写
