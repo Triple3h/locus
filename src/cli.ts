@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import path from "node:path";
 import { resolveWikiDir } from "./core/config.js";
 import { WikiEngine } from "./core/engine.js";
 import type { QueryKind } from "./core/types.js";
 import { handleHook, isHarnessName, isHookEventName } from "./hooks/index.js";
+import { installAntigravity } from "./installer/antigravity.js";
+import { installCodex } from "./installer/codex.js";
+import { runDoctor } from "./installer/doctor.js";
+import { installQoder } from "./installer/qoder.js";
 import { WikiMcpServer } from "./mcp/server.js";
 
 const VERSION = "0.1.0";
@@ -17,6 +22,8 @@ Usage:
   wiki-mem lint [--dir <path>] [--fix-index] [--json]
   wiki-mem hook --harness <qoder|codex|antigravity> --event <session-start|post-tool-use> [--dir <path>]
   wiki-mem mcp [--source <harness>] [--dir <path>]
+  wiki-mem install <antigravity|qoder|codex|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
+  wiki-mem doctor [--dir <path>] [--json]
   wiki-mem --version | --help
 
 Environment:
@@ -30,7 +37,7 @@ interface ParsedArgs {
   flags: Record<string, string | boolean>;
 }
 
-const VALUE_FLAGS = new Set(["dir", "kind", "limit", "harness", "event", "source"]);
+const VALUE_FLAGS = new Set(["dir", "kind", "limit", "harness", "event", "source", "bin"]);
 
 function parseArgv(argv: string[]): ParsedArgs {
   const positionals: string[] = [];
@@ -230,6 +237,100 @@ function main(): void {
             const prefix = issue.severity.toUpperCase();
             console.log(`- [${prefix}] (${issue.code}) ${issue.message}`);
           }
+        }
+      }
+      if (!report.ok) {
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    case "install": {
+      const target = parsed.positionals[0] ?? "all";
+      if (!["antigravity", "qoder", "codex", "all"].includes(target)) {
+        console.error(
+          `Invalid install target '${target}'. Expected: antigravity, qoder, codex, or all.`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const binaryPath = getStringFlag(parsed.flags, "bin");
+      const bundleOnly = parsed.flags["bundle-only"] === true;
+      const repoRoot = process.cwd();
+      const targets =
+        target === "all" ? (["antigravity", "qoder", "codex"] as const) : ([target] as const);
+
+      // Ensure wiki store exists on real install (empty clean structure, no fake facts)
+      if (!bundleOnly) {
+        engine.init({ source: "installer" });
+      }
+
+      const results: unknown[] = [];
+      for (const t of targets) {
+        if (t === "antigravity") {
+          results.push(
+            installAntigravity({
+              binaryPath,
+              repoRoot,
+              bundleDir: path.join(repoRoot, "dist", "plugins", "antigravity"),
+              bundleOnly,
+            }),
+          );
+        } else if (t === "qoder") {
+          results.push(
+            installQoder({
+              binaryPath,
+              repoRoot,
+              bundleDir: path.join(repoRoot, "dist", "plugins", "qoder"),
+              bundleOnly,
+            }),
+          );
+        } else if (t === "codex") {
+          results.push(
+            installCodex({
+              binaryPath,
+              repoRoot,
+              bundleDir: path.join(repoRoot, "dist", "plugins", "codex"),
+              bundleOnly,
+              wikiDir: rootDir,
+            }),
+          );
+        }
+      }
+
+      if (parsed.flags.json === true) {
+        console.log(JSON.stringify(results, null, 2));
+      } else {
+        for (const r of results as Array<Record<string, unknown>>) {
+          console.log(`[${String(r.harness)}] bundle=${String(r.bundleDir ?? "-")}`);
+          if (r.installedDir) {
+            console.log(`  installed: ${String(r.installedDir)}`);
+          }
+          if (r.installed === true) {
+            console.log(`  qoder installed: ok`);
+          }
+          if (r.hooksPath) {
+            console.log(
+              `  codex hooks: ${String(r.hooksPath)} (changed=${String(r.hooksChanged)}, backup=${String(r.hooksBackupPath ?? "none")})`,
+            );
+            console.log(
+              `  codex mcp:   ${String(r.configTomlPath)} (changed=${String(r.configTomlChanged)}, backup=${String(r.configTomlBackupPath ?? "none")})`,
+            );
+            console.log(`  codex skill: ${String(r.skillPath)}`);
+          }
+        }
+      }
+      return;
+    }
+
+    case "doctor": {
+      const report = runDoctor({ rootDir });
+      if (parsed.flags.json === true) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(`wiki-mem doctor (${report.rootDir})`);
+        for (const check of report.checks) {
+          console.log(`- [${check.status.toUpperCase()}] ${check.component}: ${check.detail}`);
         }
       }
       if (!report.ok) {
