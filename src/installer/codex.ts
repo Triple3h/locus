@@ -6,6 +6,7 @@ import {
   createTimestampedBackup,
   PLUGIN_VERSION,
   resolveBinaryPath,
+  resolveLogoSvg,
   resolveSkillContent,
   writeJsonFile,
   writeTextFile,
@@ -205,7 +206,7 @@ export function mergeCodexMcpToml(
 
 export function generateCodexBundle(
   targetDir: string,
-  options: { binaryPath: string; skillContent: string; version?: string },
+  options: { binaryPath: string; skillContent: string; logoSvg?: string; version?: string },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
 
@@ -213,11 +214,11 @@ export function generateCodexBundle(
     name: "wiki-mem",
     version,
     description:
-      "Lean cross-harness agent memory backed by local Markdown wiki and deterministic facts.",
+      "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
     skills: "./skills/",
     interface: {
-      displayName: "Wiki Memory",
-      shortDescription: "Local-first Markdown wiki & deterministic environment facts",
+      displayName: "WikiMem",
+      shortDescription: "Local-first Markdown Fact Cards & curated Wiki Pages",
       category: "Productivity",
     },
   };
@@ -233,12 +234,14 @@ export function generateCodexBundle(
 
   writeJsonFile(path.join(targetDir, ".codex-plugin", "plugin.json"), pluginJson);
   writeJsonFile(path.join(targetDir, "mcp.json"), mcpJson);
+  writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
   return [
     ".codex-plugin/plugin.json",
     "mcp.json",
+    "assets/logo.svg",
     "bin/wiki-mem",
     "skills/wiki-mem/SKILL.md",
   ];
@@ -247,12 +250,13 @@ export function generateCodexBundle(
 export function installCodex(options: CodexInstallOptions = {}): CodexInstallResult {
   const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot);
   const skillContent = resolveSkillContent(options.repoRoot);
+  const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
   const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
 
   let files: string[] = [];
   if (options.bundleDir) {
-    files = generateCodexBundle(options.bundleDir, { binaryPath, skillContent });
+    files = generateCodexBundle(options.bundleDir, { binaryPath, skillContent, logoSvg });
   }
 
   if (options.bundleOnly) {

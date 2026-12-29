@@ -95,7 +95,7 @@ export function runHookLogic(
 
     const hints = matches.map(
       (m) =>
-        `[wiki-mem] Detected ${m.matchedValue} (${m.title}): ${m.path} — read via mem_get when needed.`,
+        `[wiki-mem] Match ${m.matchedValue} -> ${m.path} ("${m.title}") — call mem_get if needed.`,
     );
     return { hints };
   }
@@ -126,7 +126,7 @@ export function runHookLogic(
 
   const hints = freshMatches.map(
     (m) =>
-      `[wiki-mem] Error matched "${m.title}": see ${m.path} via mem_get for known environment config.`,
+      `[wiki-mem] Error matched ${m.path} ("${m.title}") — call mem_get for known fix.`,
   );
   return { hints };
 }

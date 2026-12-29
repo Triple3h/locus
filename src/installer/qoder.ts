@@ -4,6 +4,7 @@ import {
   copyExecutable,
   PLUGIN_VERSION,
   resolveBinaryPath,
+  resolveLogoSvg,
   resolveSkillContent,
   writeJsonFile,
   writeTextFile,
@@ -28,16 +29,16 @@ export interface QoderInstallResult {
 
 export function generateQoderBundle(
   targetDir: string,
-  options: { binaryPath: string; skillContent: string; version?: string },
+  options: { binaryPath: string; skillContent: string; logoSvg?: string; version?: string },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
 
   const pluginJson = {
     name: "wiki-mem",
-    displayName: "Wiki Memory",
+    displayName: "WikiMem",
     version,
     description:
-      "Lean, auditable cross-harness Markdown wiki and deterministic workspace fact routing.",
+      "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
   };
 
   const mcpJson = {
@@ -87,6 +88,7 @@ export function generateQoderBundle(
   writeJsonFile(path.join(targetDir, ".qoder-plugin", "plugin.json"), pluginJson);
   writeJsonFile(path.join(targetDir, ".mcp.json"), mcpJson);
   writeJsonFile(path.join(targetDir, "hooks", "hooks.json"), hooksJson);
+  writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
@@ -94,6 +96,7 @@ export function generateQoderBundle(
     ".qoder-plugin/plugin.json",
     ".mcp.json",
     "hooks/hooks.json",
+    "assets/logo.svg",
     "bin/wiki-mem",
     "skills/wiki-mem/SKILL.md",
   ];
@@ -102,10 +105,11 @@ export function generateQoderBundle(
 export function installQoder(options: QoderInstallOptions = {}): QoderInstallResult {
   const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot);
   const skillContent = resolveSkillContent(options.repoRoot);
+  const logoSvg = resolveLogoSvg(options.repoRoot);
   const bundleDir =
     options.bundleDir ?? path.resolve(options.repoRoot ?? process.cwd(), "dist", "plugins", "qoder");
 
-  const files = generateQoderBundle(bundleDir, { binaryPath, skillContent });
+  const files = generateQoderBundle(bundleDir, { binaryPath, skillContent, logoSvg });
 
   if (options.bundleOnly) {
     return {

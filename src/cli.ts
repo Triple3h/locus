@@ -13,22 +13,24 @@ import { WikiMcpServer } from "./mcp/server.js";
 
 const VERSION = "0.1.0";
 
-const HELP_TEXT = `wiki-mem v${VERSION} — Lean, auditable, anti-bloat cross-harness agent memory
+const HELP_TEXT = `WikiMem (wiki-mem) v${VERSION}
+The local-first, anti-bloat memory layer for coding agents.
 
 Usage:
-  wiki-mem init [--dir <path>] [--with-examples]
+  wiki-mem status [--dir <path>] [--json]
+  wiki-mem init [--dir <path>] [--with-examples] [--json]
   wiki-mem index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
   wiki-mem search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
   wiki-mem lint [--dir <path>] [--fix-index] [--json]
-  wiki-mem hook --harness <qoder|codex|antigravity> --event <session-start|post-tool-use> [--dir <path>]
-  wiki-mem mcp [--source <harness>] [--dir <path>]
   wiki-mem install <antigravity|qoder|codex|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
   wiki-mem doctor [--dir <path>] [--json]
+  wiki-mem mcp [--source <harness>] [--dir <path>]
+  wiki-mem hook --harness <qoder|codex|antigravity> --event <session-start|post-tool-use> [--dir <path>]
   wiki-mem --version | --help
 
 Environment:
-  WIKI_MEM_DIR     Override default wiki directory (~/.wiki-mem)
-  WIKI_MEM_SOURCE  Default source label for MCP audit logs
+  WIKI_MEM_DIR     Override Vault path (default: ~/.wiki-mem)
+  WIKI_MEM_SOURCE  Default source label recorded in log.md for MCP writes
 `;
 
 interface ParsedArgs {
@@ -101,6 +103,35 @@ function readStdinSync(): string {
   }
 }
 
+function statusGlyph(status: "ok" | "warn" | "error"): string {
+  if (status === "ok") {
+    return "✓";
+  }
+  if (status === "warn") {
+    return "!";
+  }
+  return "×";
+}
+
+function readLastAuditEntry(rootDir: string): string | null {
+  const logPath = path.join(rootDir, "log.md");
+  if (!fs.existsSync(logPath)) {
+    return null;
+  }
+  const lines = fs
+    .readFileSync(logPath, "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("["));
+  return lines.length > 0 ? lines[lines.length - 1]! : null;
+}
+
+function renderCapacityBar(current: number, limit: number, width = 12): string {
+  const ratio = limit > 0 ? Math.min(1, current / limit) : 0;
+  const filled = Math.round(ratio * width);
+  return `[${"#".repeat(filled)}${".".repeat(width - filled)}]`;
+}
+
 function main(): void {
   const parsed = parseArgv(process.argv.slice(2));
 
@@ -140,17 +171,64 @@ function main(): void {
   const engine = new WikiEngine(rootDir);
 
   switch (parsed.command) {
+    case "status": {
+      const initialized = fs.existsSync(rootDir);
+      const lint = initialized ? engine.lint() : null;
+      const doctor = runDoctor({ rootDir });
+      const ftsReady = fs.existsSync(engine.fts.getDbPath());
+      const lastAudit = readLastAuditEntry(rootDir);
+      const harnessChecks = doctor.checks.filter((c) => c.component !== "store");
+
+      const payload = {
+        version: VERSION,
+        vault: rootDir,
+        initialized,
+        counts: lint?.counts ?? { facts: 0, wiki: 0, raw: 0 },
+        limits: lint?.limits ?? { maxFacts: 20, maxWiki: 60, maxLinesPerDoc: 120, staleDays: 90 },
+        ftsCacheReady: ftsReady,
+        lintIssues: lint?.issues.length ?? 0,
+        lastAudit,
+        harnesses: harnessChecks,
+      };
+
+      if (parsed.flags.json === true) {
+        console.log(JSON.stringify(payload, null, 2));
+      } else {
+        console.log(`WikiMem v${VERSION} — Local-First Agent Memory`);
+        console.log(`Vault      ${rootDir} ${initialized ? "✓" : "! (not initialized — run 'wiki-mem init')"}`);
+        if (lint) {
+          console.log(
+            `Facts      ${renderCapacityBar(lint.counts.facts, lint.limits.maxFacts)} ${lint.counts.facts}/${lint.limits.maxFacts}`,
+          );
+          console.log(
+            `Wiki       ${renderCapacityBar(lint.counts.wiki, lint.limits.maxWiki)} ${lint.counts.wiki}/${lint.limits.maxWiki}  (Raw: ${lint.counts.raw})`,
+          );
+          console.log(
+            `Cache      FTS5 ${ftsReady ? "✓ ready" : "! cold (auto-builds on search)"} · Lint issues: ${lint.issues.length}`,
+          );
+        }
+        const harnessSummary = harnessChecks
+          .map((c) => `${c.component} ${statusGlyph(c.status)}`)
+          .join("   ");
+        console.log(`Harnesses  ${harnessSummary}`);
+        if (lastAudit) {
+          console.log(`Last Log   ${lastAudit}`);
+        }
+      }
+      return;
+    }
+
     case "init": {
       const withExamples = parsed.flags["with-examples"] === true;
       const res = engine.init({ withExamples });
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(res, null, 2));
       } else {
-        console.log(`Initialized wiki-mem at: ${res.rootDir}`);
+        console.log(`✓ WikiMem Vault ready: ${res.rootDir}`);
         if (res.created.length === 0) {
-          console.log("All directories and core files already exist.");
+          console.log("  All Vault directories and core files already exist.");
         } else {
-          console.log(`Created: ${res.created.join(", ")}`);
+          console.log(`  Created: ${res.created.join(", ")}`);
         }
       }
       return;
@@ -164,7 +242,7 @@ function main(): void {
           console.log(JSON.stringify(res, null, 2));
         } else {
           console.log(
-            `Rebuilt index (${res.docCount} docs, index.md ${res.indexChanged ? "updated" : "unchanged"}).`,
+            `✓ Vault index rebuilt (${res.docCount} docs, index.md ${res.indexChanged ? "updated" : "unchanged"}).`,
           );
         }
         return;
@@ -181,12 +259,14 @@ function main(): void {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(docs, null, 2));
       } else if (docs.length === 0) {
-        console.log(`No documents found in ${rootDir}`);
+        console.log(`Vault Index (${rootDir}) — empty. Add Fact Cards to facts/ or Wiki Pages to wiki/.`);
       } else {
+        console.log(`Vault Index (${docs.length} entries)`);
         for (const doc of docs) {
-          console.log(`[${doc.kind}] ${doc.path} — ${doc.title}`);
+          const badge = doc.kind === "fact" ? "FACT" : "WIKI";
+          console.log(`  [${badge}] ${doc.path} — ${doc.title}`);
           if (doc.summary) {
-            console.log(`    ${doc.summary}`);
+            console.log(`         ${doc.summary}`);
           }
         }
       }
@@ -208,12 +288,14 @@ function main(): void {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(results, null, 2));
       } else if (results.length === 0) {
-        console.log(`No matches for "${query}".`);
+        console.log(`No matches in Vault for "${query}".`);
       } else {
+        console.log(`Search "${query}" (${results.length} matches)`);
         for (const r of results) {
-          console.log(`[${r.kind}] ${r.path} (${r.title}) [score=${r.score}]`);
+          const badge = r.kind === "fact" ? "FACT" : "WIKI";
+          console.log(`  [${badge}] ${r.path} — ${r.title} (score=${r.score})`);
           if (r.snippet) {
-            console.log(`    ${r.snippet}`);
+            console.log(`         ${r.snippet}`);
           }
         }
       }
@@ -226,16 +308,17 @@ function main(): void {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(report, null, 2));
       } else {
-        console.log(`wiki-mem lint (${report.rootDir})`);
+        console.log(`WikiMem Lint (${report.rootDir})`);
         console.log(
-          `Counts: facts=${report.counts.facts}/${report.limits.maxFacts}, wiki=${report.counts.wiki}/${report.limits.maxWiki}, raw=${report.counts.raw}`,
+          `  Facts ${report.counts.facts}/${report.limits.maxFacts} · Wiki ${report.counts.wiki}/${report.limits.maxWiki} · Raw ${report.counts.raw}`,
         );
         if (report.issues.length === 0) {
-          console.log("OK: no issues found.");
+          console.log("  ✓ Vault is healthy — no issues found.");
         } else {
           for (const issue of report.issues) {
-            const prefix = issue.severity.toUpperCase();
-            console.log(`- [${prefix}] (${issue.code}) ${issue.message}`);
+            const glyph =
+              issue.severity === "error" ? "×" : issue.severity === "warn" ? "!" : "·";
+            console.log(`  ${glyph} [${issue.code}] ${issue.message}`);
           }
         }
       }
@@ -328,9 +411,9 @@ function main(): void {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(report, null, 2));
       } else {
-        console.log(`wiki-mem doctor (${report.rootDir})`);
+        console.log(`WikiMem Doctor (${report.rootDir})`);
         for (const check of report.checks) {
-          console.log(`- [${check.status.toUpperCase()}] ${check.component}: ${check.detail}`);
+          console.log(`  ${statusGlyph(check.status)} ${check.component.padEnd(12)} ${check.detail}`);
         }
       }
       if (!report.ok) {

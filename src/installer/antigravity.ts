@@ -4,6 +4,7 @@ import {
   copyExecutable,
   PLUGIN_VERSION,
   resolveBinaryPath,
+  resolveLogoSvg,
   resolveSkillContent,
   writeJsonFile,
   writeTextFile,
@@ -27,21 +28,22 @@ export interface AntigravityInstallResult {
 
 export function generateAntigravityBundle(
   targetDir: string,
-  options: { binaryPath: string; skillContent: string; version?: string },
+  options: { binaryPath: string; skillContent: string; logoSvg?: string; version?: string },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
 
   // Strictly whitelisted top-level fields per Antigravity plugin.json schema
   const pluginJson = {
     name: "wiki-mem",
-    displayName: "Wiki Memory",
+    displayName: "WikiMem",
     version,
+    logo: "assets/logo.svg",
     description:
-      "Lean, auditable cross-harness Markdown wiki and deterministic workspace fact routing.",
+      "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
     suggestedPrompts: [
-      "查看当前 wiki-mem 中已记录的环境配置与经验目录",
-      "将刚才排查出的环境配置或跨项目暗坑整理并录入 wiki-mem",
-      "对我的 wiki-mem 知识库执行一次 Lint 体检，找出过期或重复条目",
+      "浏览我的 WikiMem 记忆库目录（Fact Cards 与 Wiki Pages）",
+      "把刚才排查出的环境配置或跨项目暗坑整理成一张 Fact Card 或 Wiki Page",
+      "对 WikiMem 记忆库做一次体检（Lint），列出过期、超长或可合并的页面",
     ],
   };
 
@@ -72,6 +74,7 @@ export function generateAntigravityBundle(
   writeJsonFile(path.join(targetDir, "plugin.json"), pluginJson);
   writeJsonFile(path.join(targetDir, "mcp_config.json"), mcpConfig);
   writeJsonFile(path.join(targetDir, "hooks.json"), hooksJson);
+  writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
@@ -79,6 +82,7 @@ export function generateAntigravityBundle(
     "plugin.json",
     "mcp_config.json",
     "hooks.json",
+    "assets/logo.svg",
     "bin/wiki-mem",
     "skills/wiki-mem/SKILL.md",
   ];
@@ -89,18 +93,19 @@ export function installAntigravity(
 ): AntigravityInstallResult {
   const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot);
   const skillContent = resolveSkillContent(options.repoRoot);
+  const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
 
   let files: string[] = [];
   if (options.bundleDir) {
-    files = generateAntigravityBundle(options.bundleDir, { binaryPath, skillContent });
+    files = generateAntigravityBundle(options.bundleDir, { binaryPath, skillContent, logoSvg });
   }
 
   let installedDir: string | undefined;
   if (!options.bundleOnly) {
     installedDir =
       options.targetPluginDir ?? path.join(homeDir, ".gemini", "config", "plugins", "wiki-mem");
-    files = generateAntigravityBundle(installedDir, { binaryPath, skillContent });
+    files = generateAntigravityBundle(installedDir, { binaryPath, skillContent, logoSvg });
   }
 
   return {

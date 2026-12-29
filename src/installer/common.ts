@@ -38,6 +38,34 @@ description: Use the local wiki-mem Markdown knowledge base (~/.wiki-mem/) for d
 - When asked to clean or audit memory, review \`wiki-mem lint\` and \`mem_index\`, propose a concrete delete/merge list, and execute \`mem_upsert\` / \`mem_delete\` only after user approval.
 `;
 
+export const DEFAULT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="#0F172A"/>
+  <rect x="13" y="13" width="102" height="102" rx="23" stroke="#334155" stroke-width="2"/>
+  <rect x="34" y="29" width="60" height="66" rx="10" fill="#1E293B" stroke="#475569" stroke-width="2.5"/>
+  <path d="M28 45C28 39.4772 32.4772 35 38 35H58L65 42H90C95.5228 42 100 46.4772 100 52V89C100 94.5228 95.5228 99 90 99H38C32.4772 99 28 94.5228 28 89V45Z" fill="#F8FAFC"/>
+  <rect x="36" y="42" width="18" height="5" rx="2.5" fill="#10B981"/>
+  <rect x="38" y="57" width="38" height="5" rx="2.5" fill="#0F172A"/>
+  <rect x="38" y="68" width="50" height="4.5" rx="2.25" fill="#64748B"/>
+  <rect x="38" y="79" width="32" height="4.5" rx="2.25" fill="#94A3B8"/>
+  <circle cx="84" cy="81" r="6" fill="#10B981"/>
+  <circle cx="84" cy="81" r="2.2" fill="#F8FAFC"/>
+</svg>
+`;
+
+export function resolveLogoSvg(repoRoot?: string): string {
+  const candidates: string[] = [];
+  if (repoRoot) {
+    candidates.push(path.join(repoRoot, "shared", "assets", "logo.svg"));
+  }
+  candidates.push(path.resolve(process.cwd(), "shared", "assets", "logo.svg"));
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return fs.readFileSync(candidate, "utf8");
+    }
+  }
+  return DEFAULT_LOGO_SVG;
+}
+
 export function resolveSkillContent(repoRoot?: string): string {
   const candidates: string[] = [];
   if (repoRoot) {

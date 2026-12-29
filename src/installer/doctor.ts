@@ -66,6 +66,7 @@ export function runDoctor(options: {
       "plugin.json",
       "mcp_config.json",
       "hooks.json",
+      "assets/logo.svg",
       "bin/wiki-mem",
       "skills/wiki-mem/SKILL.md",
     ];
@@ -81,7 +82,7 @@ export function runDoctor(options: {
       checks.push({
         component: "antigravity",
         status: "ok",
-        detail: `Installed at ${agyDir} (plugin.json, mcp_config.json, hooks.json, bin/wiki-mem, SKILL.md)`,
+        detail: `Installed at ${agyDir} (WikiMem manifest, logo, MCP, SessionStart hook, Skill)`,
       });
     }
   }

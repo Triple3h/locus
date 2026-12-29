@@ -8,10 +8,10 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-1
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INSTRUCTIONS =
-  "wiki-mem is a local, auditable Markdown knowledge base (~/.wiki-mem/). " +
-  "Use progressive disclosure: call mem_index or mem_search before mem_get. " +
-  "Only call mem_upsert when the user asks to remember something or approves recording a verified cross-project lesson; " +
-  "check existing pages first and prefer merging over creating fragments. Do not store temporary session handoff state here.";
+  "WikiMem (wiki-mem) is a local-first Markdown Memory Vault (~/.wiki-mem/) of Fact Cards (facts/) and Wiki Pages (wiki/). " +
+  "Follow progressive disclosure: call mem_index or mem_search before mem_get. " +
+  "Curate, do not hoard: only call mem_upsert when the user asks to save/update memory or approves recording a 2-times-verified cross-project lesson; " +
+  "always check existing entries first and prefer merging over creating fragments. Never store temporary session handoff state here.";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -40,14 +40,14 @@ export const MCP_TOOLS = [
   {
     name: "mem_index",
     description:
-      "List the concise directory of local wiki-mem facts and wiki entries (path, id, title, summary, tags). Use this to browse available memory before reading full pages with mem_get.",
+      "Browse the lightweight Vault Index of Fact Cards (facts/) and Wiki Pages (wiki/) — returns path, id, title, summary, and tags without loading full bodies.",
     inputSchema: {
       type: "object",
       properties: {
         kind: {
           type: "string",
           enum: ["fact", "wiki", "all"],
-          description: "Filter entries by kind: 'fact', 'wiki', or 'all' (default).",
+          description: "Filter entries by kind: 'fact' (Fact Cards), 'wiki' (Wiki Pages), or 'all' (default).",
         },
       },
       additionalProperties: false,
@@ -61,14 +61,14 @@ export const MCP_TOOLS = [
   {
     name: "mem_get",
     description:
-      "Read the full Markdown content of a single file inside ~/.wiki-mem/ (facts/, wiki/, raw/, index.md, or log.md). Paths outside the wiki directory are blocked.",
+      "Read a single Markdown document from the local WikiMem Vault (facts/, wiki/, raw/, index.md, or log.md). Path traversal outside the Vault is blocked.",
     inputSchema: {
       type: "object",
       properties: {
         path: {
           type: "string",
           description:
-            "Relative path inside ~/.wiki-mem/, e.g. 'facts/maven.md' or 'wiki/grpc-arm64.md'.",
+            "Relative Vault path, e.g. 'facts/maven.md' or 'wiki/grpc-arm64.md'.",
         },
       },
       required: ["path"],
@@ -83,7 +83,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_search",
     description:
-      "Search local wiki-mem Markdown documents using SQLite FTS5 with BM25 ranking (supports English and Chinese). Returns matching paths, titles, scores, and snippets.",
+      "Search the local WikiMem Vault using SQLite FTS5 with BM25 ranking (supports English, Chinese, and mixed queries). Returns ranked paths, scores, and snippets.",
     inputSchema: {
       type: "object",
       properties: {
@@ -115,7 +115,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_upsert",
     description:
-      "Create or update a Markdown document under facts/ or wiki/. Normalizes frontmatter, refreshes index.md and SQLite FTS5, appends log.md, and returns guardrail warnings. Always check mem_index/mem_search first and prefer merging into existing pages.",
+      "Create or merge a Fact Card (facts/*.md) or Wiki Page (wiki/*.md). Normalizes frontmatter, syncs index.md, log.md, and FTS5, and returns guardrail warnings. Always check mem_index/mem_search first and prefer merging.",
     inputSchema: {
       type: "object",
       properties: {
@@ -192,7 +192,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_delete",
     description:
-      "Soft-delete an obsolete document under facts/ or wiki/ by moving it to .trash/ (recoverable for 30 days), and update index.md, log.md, and FTS5.",
+      "Retire an obsolete Fact Card or Wiki Page by soft-deleting it into .trash/ (recoverable for 30 days) and syncing index.md, log.md, and FTS5.",
     inputSchema: {
       type: "object",
       properties: {

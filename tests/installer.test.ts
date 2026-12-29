@@ -189,6 +189,9 @@ describe("harness bundle generators, isolated install & doctor", () => {
     for (const key of Object.keys(agyPluginJson)) {
       expect(allowedTopLevel.has(key)).toBe(true);
     }
+    expect(agyPluginJson.displayName).toBe("WikiMem");
+    expect(agyPluginJson.logo).toBe("assets/logo.svg");
+    expect(fs.existsSync(path.join(agy.installedDir!, "assets", "logo.svg"))).toBe(true);
     const agyHooks = JSON.parse(
       fs.readFileSync(path.join(agy.installedDir!, "hooks.json"), "utf8"),
     );
