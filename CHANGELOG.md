@@ -1,0 +1,41 @@
+# Changelog
+
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范与 [语义化版本（SemVer）](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-29
+
+### Added
+- **CodeBuddy / WorkBuddy Code 适配**：新增 `codebuddy` / `workbuddy` Hook 协议适配器与安装器，支持对 `~/.codebuddy/` 与 `~/.workbuddy/` 的 `mcp.json`、`settings.json`（`SessionStart` + `PostToolUse`）进行幂等无损合并与时间戳备份，写入共享 `SKILL.md`，并支持 `--bundle-only` 导出 `.codebuddy-plugin/` 便携包。
+- **Windows 全端支持与自动发版链路**：
+  - 新增 `.github/workflows/release.yml`：推送 `v*` Tag（或手动触发）自动在 macOS / Linux / Windows 三端运行测试，编译 4 平台单二进制（`darwin-arm64`、`darwin-x64`、`linux-x64`、`windows-x64.exe`）并发布 GitHub Release（附带 `SHA256SUMS.txt` 与安装脚本）。
+  - 新增跨平台安装脚本 `scripts/install.ps1`（Windows PowerShell）与 `scripts/install.sh`（macOS / Linux），兼容公开仓库一键安装、私有仓库（`gh` CLI / `GITHUB_TOKEN`）以及本地二进制离线安装。
+- **原生 MCP App Vault UI**：为 Antigravity、Qoder Desktop 与 Codex 提供交互式本地记忆库面板，支持目录浏览、FTS5 检索、在线编辑、Lint 体检、审计日志查看以及 `.trash/` 回收站恢复与清理。
+- **主动发现与安全写入纪律**：
+  - `mem_get` 返回文档内容哈希 `revision`，`mem_upsert` 支持 `expected_revision` 乐观并发校验与大面积内容缩水告警。
+  - 区分 `verified_at` 与 `updated_at`，纯排版或措辞编辑默认保留原验证日期，避免掩盖过期知识。
+  - 更新 `SKILL.md` 与 MCP 指令，引入四门控低噪音主动发现（Proactive Discovery）规范。
+- **Codex 原生插件注册**：自动生成 `~/.wiki-mem/codex-marketplace/` 并通过 `codex plugin` 注册 `wiki-mem@wiki-mem-local`，同时清理旧版独立 MCP/Skill 防止重复加载。
+- **更强的召回触发与平衡模式**：支持 `wiki/` 页面的 `triggers.deps` 依赖包匹配、Depth-2 Monorepo 扫描，以及 `recallMode: "balanced"` 1 行极简主题索引（可切回 `"strict"` 彻底 0-Token 静默）。
+
+### Changed
+- **离线单二进制资产内联**：`scripts/build-ui.ts` 在构建阶段自动将 `shared/skills/wiki-mem/SKILL.md` 与 `shared/assets/logo.svg` 内联至 `src/installer/assets.generated.ts`，确保脱离源码目录运行 Release 二进制时始终安装最新版 Skill 与图标。
+- **Windows 路径与 `.exe` 适配**：Antigravity、Codex、Qoder、CodeBuddy 安装器与 `doctor` 全面适配 `wiki-mem.exe`、Windows 命令参数引号及直连启动方式（Antigravity 在 Windows 下不再依赖 `/usr/bin/env`）。
+- **`install all` 容错与目录整洁**：未安装 `qoder` CLI 的机器执行 `wiki-mem install all` 时会友好跳过 Qoder 而不中断其他端；常规安装不再在当前工作目录生成 `./dist/plugins/`，Qoder 临时包默认落至 `~/.wiki-mem/bundles/qoder`。
+
+### Fixed
+- 修复 Codex Hook 幂等检测正则在 Windows `wiki-mem.exe` 路径下漏匹配的问题。
+- 修复 `wiki-mem lint` 在存在 `updated_at` 但缺失 `verified_at` 时未报 `MISSING_VERIFIED_DATE` 的问题，并补充孤立页检测（`ORPHAN_WIKI`）。
+
+## [0.1.0] - 2026-12-29
+
+### Added
+- **本地 Markdown Vault 核心引擎**：落地 `~/.wiki-mem/`（`facts/`、`wiki/`、`raw/`、`index.md`、`log.md`、`config.json`、`.trash/`、`.cache/`），支持 Frontmatter 无损往返解析、路径穿越与软链逃逸防护、以及 30 天回收站软删除。
+- **SQLite FTS5 + BM25 检索引擎与护栏**：支持中英文混合全文检索、派生缓存损坏自动重建、容量/长度/重复护栏告警与 `wiki-mem lint` 体检。
+- **`<20ms` 确定性检测与多端 Hook**：实现文件、通配符与报错正则匹配及会话级去重；首批适配 Antigravity、Qoder、Codex。
+- **5 工具极薄 MCP Server 与完整 CLI**：提供 `mem_index`、`mem_search`、`mem_get`、`mem_upsert`、`mem_delete` 以及 `status`、`init`、`index`、`search`、`lint`、`install`、`doctor`、`mcp`、`hook` 命令。
+- **产品语言与文档体系**：确立 WikiMem 品牌视觉（SVG Logo）、终端状态面板及架构/适配/路线图文档。
+
+### Fixed
+- Antigravity 插件 `mcp_config.json` 改为通过 `/usr/bin/env` 调用 `${PLUGIN_ROOT}/bin/wiki-mem`，解决宿主不在 `command` 字段展开变量的问题。

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320" fill="none">
+  <defs>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" stroke="#64748B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="960" height="320" rx="16" fill="#0F172A"/>
+  <rect x="1" y="1" width="958" height="318" rx="15" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Top Editorial Header -->
+  <circle cx="34" cy="30" r="4" fill="#10B981"/>
+  <text x="48" y="34" class="mono" font-size="11" font-weight="600" letter-spacing="1.4" fill="#CBD5E1">WIKIMEM ARCHITECTURE</text>
+  <text x="932" y="34" text-anchor="end" class="mono" font-size="10.5" letter-spacing="0.8" fill="#64748B">PLAIN TEXT AS TRUTH  ·  &lt;20MS HOOKS  ·  5-TOOL THIN MCP</text>
+  <line x1="28" y1="50" x2="932" y2="50" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Column Headers -->
+  <text x="28" y="76" class="mono" font-size="10" font-weight="600" letter-spacing="1.2" fill="#64748B">CODING AGENTS</text>
+  <text x="288" y="76" class="mono" font-size="10" font-weight="600" letter-spacing="1.2" fill="#64748B">SINGLE BINARY  (wiki-mem)</text>
+  <text x="656" y="76" class="mono" font-size="10" font-weight="600" letter-spacing="1.2" fill="#64748B">LOCAL VAULT  (~/.wiki-mem/)</text>
+
+  <!-- Column 1: Harnesses -->
+  <g>
+    <rect x="28" y="90" width="212" height="42" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+    <text x="42" y="109" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Antigravity</text>
+    <text x="42" y="124" class="mono" font-size="10" fill="#94A3B8">Desktop · Plugin + Vault UI</text>
+    <circle cx="224" cy="111" r="3" fill="#10B981"/>
+
+    <rect x="28" y="142" width="212" height="42" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+    <text x="42" y="161" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Codex</text>
+    <text x="42" y="176" class="mono" font-size="10" fill="#94A3B8">Desktop / CLI · Plugin + UI</text>
+    <circle cx="224" cy="163" r="3" fill="#10B981"/>
+
+    <rect x="28" y="194" width="212" height="42" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+    <text x="42" y="213" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">CodeBuddy / WorkBuddy</text>
+    <text x="42" y="228" class="mono" font-size="10" fill="#94A3B8">CLI / Desktop · Config Merge</text>
+    <circle cx="224" cy="215" r="3" fill="#10B981"/>
+
+    <rect x="28" y="246" width="212" height="42" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+    <text x="42" y="265" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Qoder</text>
+    <text x="42" y="280" class="mono" font-size="10" fill="#94A3B8">CLI / Desktop · Plugin + UI</text>
+    <circle cx="224" cy="267" r="3" fill="#10B981"/>
+  </g>
+
+  <!-- Left Bus Connectors -->
+  <path d="M 240 111 H 262 M 240 163 H 262 M 240 215 H 262 M 240 267 H 262 M 262 111 V 267" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M 262 136 H 284" stroke="#10B981" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+  <path d="M 262 242 H 284" stroke="#64748B" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+
+  <!-- Column 2: Single Binary Runtime -->
+  <g>
+    <!-- Lane 1: Deterministic Hooks -->
+    <rect x="288" y="90" width="320" height="92" rx="10" fill="#1E293B" stroke="#10B981" stroke-opacity="0.55" stroke-width="1.4"/>
+    <rect x="304" y="103" width="108" height="18" rx="9" fill="#10B981" fill-opacity="0.16"/>
+    <text x="358" y="115" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#34D399">&lt;20MS · ZERO LLM</text>
+    <text x="304" y="140" class="sans" font-size="13.5" font-weight="600" fill="#F8FAFC">Deterministic Hooks</text>
+    <text x="304" y="157" class="mono" font-size="10.5" fill="#94A3B8">SessionStart · PostToolUse</text>
+    <text x="304" y="172" class="sans" font-size="10.5" fill="#64748B">Files · Deps · Error Regex → 1-line hint or 0 tokens</text>
+
+    <!-- Lane 2: Thin MCP + Vault UI -->
+    <rect x="288" y="196" width="320" height="92" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.4"/>
+    <rect x="304" y="209" width="114" height="18" rx="9" fill="#334155"/>
+    <text x="361" y="221" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#CBD5E1">ON-DEMAND · STDIO</text>
+    <text x="304" y="246" class="sans" font-size="13.5" font-weight="600" fill="#F8FAFC">5-Tool Thin MCP + Vault UI</text>
+    <text x="304" y="263" class="mono" font-size="10.5" fill="#94A3B8">mem_index · mem_search · mem_get</text>
+    <text x="304" y="278" class="mono" font-size="10.5" fill="#64748B">mem_upsert · mem_delete  +  MCP App</text>
+  </g>
+
+  <!-- Right Bus Connectors -->
+  <path d="M 608 136 H 651" stroke="#10B981" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+  <path d="M 608 242 H 632 M 632 184 V 262 M 632 184 H 651 M 632 262 H 651" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M 644 184 H 651" stroke="#64748B" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <path d="M 644 262 H 651" stroke="#64748B" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+
+  <!-- Column 3: Local Vault -->
+  <g>
+    <!-- Paper Card: Markdown Truth -->
+    <rect x="656" y="90" width="276" height="134" rx="10" fill="#F8FAFC"/>
+    <rect x="672" y="104" width="26" height="4.5" rx="2.25" fill="#10B981"/>
+    <text x="672" y="126" class="sans" font-size="13.5" font-weight="700" fill="#0F172A">Plain Text as Truth</text>
+
+    <text x="672" y="148" class="mono" font-size="10.5" font-weight="600" fill="#0F172A">facts/*.md</text>
+    <text x="766" y="148" class="sans" font-size="10.5" fill="#475569">Env Fact Cards (triggers)</text>
+
+    <text x="672" y="168" class="mono" font-size="10.5" font-weight="600" fill="#0F172A">wiki/*.md</text>
+    <text x="766" y="168" class="sans" font-size="10.5" fill="#475569">Curated Lessons (verified)</text>
+
+    <text x="672" y="188" class="mono" font-size="10.5" font-weight="600" fill="#0F172A">index / log</text>
+    <text x="766" y="188" class="sans" font-size="10.5" fill="#475569">Auto Index &amp; Audit Trail</text>
+
+    <text x="672" y="208" class="mono" font-size="10.5" font-weight="600" fill="#0F172A">.trash / raw</text>
+    <text x="766" y="208" class="sans" font-size="10.5" fill="#475569">30d Recovery · Read-only</text>
+
+    <!-- Derived Cache Card -->
+    <rect x="656" y="236" width="276" height="52" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <text x="672" y="257" class="mono" font-size="11" font-weight="600" fill="#E2E8F0">.cache/  (Rebuildable)</text>
+    <text x="672" y="274" class="mono" font-size="10" fill="#94A3B8">SQLite FTS5 BM25 · Triggers · Dedupe</text>
+  </g>
+</svg>

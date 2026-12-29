@@ -1,7 +1,10 @@
 import { spawnSync } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import {
+  binaryFilename,
   copyExecutable,
+  isWindowsPlatform,
   PLUGIN_VERSION,
   resolveBinaryPath,
   resolveLogoSvg,
@@ -16,6 +19,9 @@ export interface QoderInstallOptions {
   bundleDir?: string;
   bundleOnly?: boolean;
   qoderBin?: string;
+  homeDir?: string;
+  wikiDir?: string;
+  platform?: NodeJS.Platform;
 }
 
 export interface QoderInstallResult {
@@ -29,9 +35,18 @@ export interface QoderInstallResult {
 
 export function generateQoderBundle(
   targetDir: string,
-  options: { binaryPath: string; skillContent: string; logoSvg?: string; version?: string },
+  options: {
+    binaryPath: string;
+    skillContent: string;
+    logoSvg?: string;
+    version?: string;
+    platform?: NodeJS.Platform;
+  },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
+  const platform = options.platform ?? process.platform;
+  const binName = binaryFilename(platform);
+  const pluginBinRef = `\${QODER_PLUGIN_ROOT}/bin/${binName}`;
 
   const pluginJson = {
     name: "wiki-mem",
@@ -53,7 +68,7 @@ export function generateQoderBundle(
     mcpServers: {
       "wiki-mem": {
         type: "stdio",
-        command: "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+        command: pluginBinRef,
         args: ["mcp", "--source", "qoder"],
       },
     },
@@ -68,7 +83,7 @@ export function generateQoderBundle(
           hooks: [
             {
               type: "command",
-              command: "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+              command: pluginBinRef,
               args: ["hook", "--harness", "qoder", "--event", "session-start"],
               name: "wiki-mem-session-start",
               timeout: 3,
@@ -82,7 +97,7 @@ export function generateQoderBundle(
           hooks: [
             {
               type: "command",
-              command: "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+              command: pluginBinRef,
               args: ["hook", "--harness", "qoder", "--event", "post-tool-use"],
               name: "wiki-mem-post-tool-use",
               timeout: 3,
@@ -97,7 +112,7 @@ export function generateQoderBundle(
   writeJsonFile(path.join(targetDir, ".mcp.json"), mcpJson);
   writeJsonFile(path.join(targetDir, "hooks", "hooks.json"), hooksJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
-  copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
+  copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
   return [
@@ -105,19 +120,25 @@ export function generateQoderBundle(
     ".mcp.json",
     "hooks/hooks.json",
     "assets/logo.svg",
-    "bin/wiki-mem",
+    `bin/${binName}`,
     "skills/wiki-mem/SKILL.md",
   ];
 }
 
 export function installQoder(options: QoderInstallOptions = {}): QoderInstallResult {
-  const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot);
+  const platform = options.platform ?? process.platform;
+  const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot, platform);
   const skillContent = resolveSkillContent(options.repoRoot);
   const logoSvg = resolveLogoSvg(options.repoRoot);
+  const homeDir = options.homeDir ?? os.homedir();
+  const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
   const bundleDir =
-    options.bundleDir ?? path.resolve(options.repoRoot ?? process.cwd(), "dist", "plugins", "qoder");
+    options.bundleDir ??
+    (options.bundleOnly
+      ? path.resolve(options.repoRoot ?? process.cwd(), "dist", "plugins", "qoder")
+      : path.join(wikiDir, "bundles", "qoder"));
 
-  const files = generateQoderBundle(bundleDir, { binaryPath, skillContent, logoSvg });
+  const files = generateQoderBundle(bundleDir, { binaryPath, skillContent, logoSvg, platform });
 
   if (options.bundleOnly) {
     return {
@@ -130,9 +151,11 @@ export function installQoder(options: QoderInstallOptions = {}): QoderInstallRes
   }
 
   const qoderBin = options.qoderBin ?? "qoder";
-  const validate = spawnSync(qoderBin, ["plugins", "validate", bundleDir], {
-    encoding: "utf8",
-  });
+  const spawnOpts = {
+    encoding: "utf8" as const,
+    shell: isWindowsPlatform(platform) && qoderBin === "qoder",
+  };
+  const validate = spawnSync(qoderBin, ["plugins", "validate", bundleDir], spawnOpts);
   if (validate.error) {
     throw new Error(
       `Qoder CLI ('${qoderBin}') not available: ${validate.error.message}. Bundle was still generated at ${bundleDir}.`,
@@ -145,9 +168,7 @@ export function installQoder(options: QoderInstallOptions = {}): QoderInstallRes
     );
   }
 
-  const install = spawnSync(qoderBin, ["plugins", "install", bundleDir], {
-    encoding: "utf8",
-  });
+  const install = spawnSync(qoderBin, ["plugins", "install", bundleDir], spawnOpts);
   if (install.status !== 0) {
     throw new Error(
       `Qoder plugin install failed:\n${(install.stdout || "") + (install.stderr || "")}`,

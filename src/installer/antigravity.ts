@@ -1,7 +1,9 @@
 import os from "node:os";
 import path from "node:path";
 import {
+  binaryFilename,
   copyExecutable,
+  isWindowsPlatform,
   PLUGIN_VERSION,
   resolveBinaryPath,
   resolveLogoSvg,
@@ -17,6 +19,7 @@ export interface AntigravityInstallOptions {
   targetPluginDir?: string;
   bundleOnly?: boolean;
   homeDir?: string;
+  platform?: NodeJS.Platform;
 }
 
 export interface AntigravityInstallResult {
@@ -28,9 +31,19 @@ export interface AntigravityInstallResult {
 
 export function generateAntigravityBundle(
   targetDir: string,
-  options: { binaryPath: string; skillContent: string; logoSvg?: string; version?: string },
+  options: {
+    binaryPath: string;
+    skillContent: string;
+    logoSvg?: string;
+    version?: string;
+    platform?: NodeJS.Platform;
+    mcpCommandPath?: string;
+  },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
+  const platform = options.platform ?? process.platform;
+  const win = isWindowsPlatform(platform);
+  const binName = binaryFilename(platform);
 
   // Strictly whitelisted top-level fields per Antigravity plugin.json schema
   const pluginJson = {
@@ -47,24 +60,42 @@ export function generateAntigravityBundle(
     ],
   };
 
-  // Antigravity expands ${PLUGIN_ROOT} in args/env, not in command;
-  // invoke via /usr/bin/env so the binary path stays portable and expanded.
-  const mcpConfig = {
-    mcpServers: {
-      "wiki-mem": {
+  // Antigravity expands ${PLUGIN_ROOT} in args/env, not in command.
+  // On POSIX, invoke via /usr/bin/env for portability.
+  // On Windows, prefer direct absolute installed path (zero shell overhead) and
+  // fall back to cmd.exe /c only for portable --bundle-only exports.
+  const mcpServerEntry = win
+    ? options.mcpCommandPath
+      ? {
+          command: options.mcpCommandPath,
+          args: ["mcp", "--source", "antigravity"],
+        }
+      : {
+          command: "cmd.exe",
+          args: ["/c", "${PLUGIN_ROOT}\\bin\\wiki-mem.exe", "mcp", "--source", "antigravity"],
+        }
+    : {
         command: "/usr/bin/env",
         args: ["${PLUGIN_ROOT}/bin/wiki-mem", "mcp", "--source", "antigravity"],
-      },
+      };
+
+  const mcpConfig = {
+    mcpServers: {
+      "wiki-mem": mcpServerEntry,
     },
   };
 
   // Phase 1 Antigravity: only SessionStart (PostToolUse only supports overwriteResult)
+  const hookCommand = win
+    ? ".\\bin\\wiki-mem.exe hook --harness antigravity --event session-start"
+    : "./bin/wiki-mem hook --harness antigravity --event session-start";
+
   const hooksJson = {
     "wiki-mem-facts": {
       SessionStart: [
         {
           type: "command",
-          command: "./bin/wiki-mem hook --harness antigravity --event session-start",
+          command: hookCommand,
           timeout: 5,
         },
       ],
@@ -75,7 +106,7 @@ export function generateAntigravityBundle(
   writeJsonFile(path.join(targetDir, "mcp_config.json"), mcpConfig);
   writeJsonFile(path.join(targetDir, "hooks.json"), hooksJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
-  copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
+  copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
   return [
@@ -83,7 +114,7 @@ export function generateAntigravityBundle(
     "mcp_config.json",
     "hooks.json",
     "assets/logo.svg",
-    "bin/wiki-mem",
+    `bin/${binName}`,
     "skills/wiki-mem/SKILL.md",
   ];
 }
@@ -91,21 +122,37 @@ export function generateAntigravityBundle(
 export function installAntigravity(
   options: AntigravityInstallOptions = {},
 ): AntigravityInstallResult {
-  const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot);
+  const platform = options.platform ?? process.platform;
+  const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot, platform);
   const skillContent = resolveSkillContent(options.repoRoot);
   const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
+  const binName = binaryFilename(platform);
 
   let files: string[] = [];
   if (options.bundleDir) {
-    files = generateAntigravityBundle(options.bundleDir, { binaryPath, skillContent, logoSvg });
+    files = generateAntigravityBundle(options.bundleDir, {
+      binaryPath,
+      skillContent,
+      logoSvg,
+      platform,
+    });
   }
 
   let installedDir: string | undefined;
   if (!options.bundleOnly) {
     installedDir =
       options.targetPluginDir ?? path.join(homeDir, ".gemini", "config", "plugins", "wiki-mem");
-    files = generateAntigravityBundle(installedDir, { binaryPath, skillContent, logoSvg });
+    const mcpCommandPath = isWindowsPlatform(platform)
+      ? path.win32.join(installedDir, "bin", binName)
+      : undefined;
+    files = generateAntigravityBundle(installedDir, {
+      binaryPath,
+      skillContent,
+      logoSvg,
+      platform,
+      mcpCommandPath,
+    });
   }
 
   return {

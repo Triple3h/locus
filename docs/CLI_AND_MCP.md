@@ -1,0 +1,98 @@
+# CLI、Vault 模型与 MCP 契约参考（CLI & MCP Reference）
+
+本文档提供 WikiMem 记忆库目录结构、CLI 命令、配置项与 5 工具 MCP 契约的完整参考。
+
+---
+
+## 1. 记忆库模型（Vault Model）
+
+所有记忆以纯 Markdown 存放在本地 `~/.wiki-mem/`（可用 `WIKI_MEM_DIR` 或 `--dir` 覆盖）：
+
+```text
+~/.wiki-mem/                   # 唯一真相源（纯 Markdown，可用 Obsidian / VS Code / Git 管理）
+├── facts/                     # Fact Cards：确定性环境事实（带 triggers 条件路由）
+├── wiki/                      # Wiki Pages：跨项目已验证经验（带 invalidate_when 与 verified_at）
+├── raw/                       # Raw Sources：用户原始参考资料（对 Agent 只读）
+├── index.md                   # 内核自动维护的轻量目录（幂等生成）
+├── log.md                     # 只追加变更审计流水（记录来源 Harness 与操作详情）
+├── config.json                # 软上限、陈旧阈值与召回模式配置
+├── bin/                       # 稳定二进制副本（供 Codex / CodeBuddy Hook 与 MCP 调用）
+├── .trash/                    # 软删除回收站（保留 30 天可一键恢复）
+└── .cache/                    # 派生缓存（SQLite FTS5、trigger 索引、会话去重状态，随时可删重建）
+```
+
+### 明确边界（Non-Goals）
+- **不做临时会话交接（Handoff）**：跨端切任务请使用独立 `handoff` Skill，用完即弃，不污染长期记忆库。
+- **不做 `UserPromptSubmit` 每轮语义注入**：不在每轮对话强塞相似历史片段。
+- **不做云端同步锁定或重型图数据库**：单二进制零运行时依赖，纯本地运行。
+
+---
+
+## 2. 配置项（`~/.wiki-mem/config.json`）
+
+| 字段 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `recallMode` | `"balanced"` | `"balanced"` 在 `SessionStart` 附加 1 行极简主题目录（~30–50 Token）；`"strict"` 未命中触发条件时彻底 0 Token 静默 |
+| `maxTopicHintChars` | `320` | `balanced` 模式下主题索引行的最大字符预算 |
+| `maxFacts` | `20` | Fact Cards 软上限（超出时 `mem_upsert` 与 `lint` 发出告警） |
+| `maxWiki` | `60` | Wiki Pages 软上限 |
+| `maxLinesPerDoc` | `120` | 单篇文档建议行数上限 |
+| `staleDays` | `90` | 距 `verified_at` 超过该天数后，`lint` 提示 `STALE_WIKI` |
+
+---
+
+## 3. CLI 命令参考
+
+所有查询与诊断命令均支持 `--json` 机器可读输出与 `--dir <path>` 覆盖路径。
+
+```bash
+wiki-mem status [--dir <path>] [--json]
+  # 一览 Vault 容量条、recallMode、FTS5 状态、最近审计日志与各端健康状态
+
+wiki-mem init [--dir <path>] [--with-examples] [--json]
+  # 初始化 ~/.wiki-mem/ 目录结构与默认 config.json
+
+wiki-mem index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
+  # 浏览轻量目录；传 --rebuild 可幂等重建 index.md 与 SQLite FTS5 缓存
+
+wiki-mem search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
+  # 本地 SQLite FTS5 + BM25 中英文混合检索
+
+wiki-mem lint [--dir <path>] [--fix-index] [--json]
+  # 体检过期页面、缺失 verified_at / invalidate_when、非法正则、断链、孤立页与疑似重复
+
+wiki-mem install <antigravity|qoder|codex|codebuddy|workbuddy|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
+  # 安装或导出各端插件与配置（无损合并 + 时间戳备份）
+
+wiki-mem doctor [--dir <path>] [--json]
+  # 校验 Vault 与各端（Antigravity / Qoder / Codex / CodeBuddy / WorkBuddy）健康状态
+
+wiki-mem mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
+  # 启动 stdio MCP Server（默认按宿主能力自动协商 MCP Apps Vault UI）
+
+wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use> [--dir <path>]
+  # 供宿主生命周期调用的确定性 Hook 入口（异常一律 fail-open 返回 {}）
+```
+
+### 环境变量
+
+- `WIKI_MEM_DIR`：覆盖默认 Vault 路径（默认 `~/.wiki-mem`）。
+- `WIKI_MEM_SOURCE`：覆盖 MCP 写入时记录到 `log.md` 的来源标签。
+
+---
+
+## 4. 极薄 MCP 契约（5 个确定性工具）
+
+零后台 LLM 调用，全部工具统一 `mem_` 前缀：
+
+| 工具 | 职责 | 核心特性 |
+| :--- | :--- | :--- |
+| `mem_index` | 列出 `facts/` 与 `wiki/` 的精简目录（路径、标题、摘要、标签、验证日期） | 只读、渐进式披露入口 |
+| `mem_search` | 本地 SQLite FTS5 + BM25 检索（支持中英文与片段高亮） | 只读、缓存损坏自动重建 |
+| `mem_get` | 按需读取单篇 Markdown 原文（支持 `facts/`、`wiki/`、`raw/`、`index.md`、`log.md`） | 只读、返回 `revision` 哈希、严格防路径穿越 |
+| `mem_upsert` | 规范化写入/合并页面，自动同步 `index.md`、`log.md` 与 FTS5 | 支持 `expected_revision` 乐观锁、保留未重验的 `verified_at`、附带容量/长度/重复/缩水护栏告警 |
+| `mem_delete` | 软删除过期页面至 `.trash/`（30 天可恢复）并同步索引 | 必填 `reason` 记入审计日志 |
+
+### MCP Apps Vault UI
+
+在支持 MCP Apps 的宿主（**Antigravity**、**Qoder Desktop**、**Codex**）中，Server 会额外注册交互式 Vault UI（`ui://wiki-mem/vault.html`），提供可视化浏览、编辑、Lint 体检、审计日志与 `.trash/` 回收站恢复；命令行端（如 Qoder CLI / CodeBuddy CLI）保持 5 工具零膨胀，也可随时用 `wiki-mem mcp --no-ui` 显式关闭。

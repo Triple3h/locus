@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runLint } from "../core/lint.js";
+import { CODEBUDDY_HOOK_MARKER_RE, type CodebuddyVariant } from "./codebuddy.js";
 import { CODEX_MARKETPLACE_NAME, CODEX_PLUGIN_SELECTOR } from "./codex.js";
+import { binaryFilename, isWindowsPlatform } from "./common.js";
 
 export type CheckStatus = "ok" | "warn" | "error";
 
@@ -19,8 +21,14 @@ export interface DoctorReport {
   checks: DoctorCheck[];
 }
 
-function isExecutable(filePath: string): boolean {
+const CODEX_HOOK_MARKER_RE = /wiki-mem(?:\.exe)?["']?\s+hook\s+--harness\s+codex/i;
+
+function isExecutable(filePath: string, platform: NodeJS.Platform = process.platform): boolean {
   try {
+    if (isWindowsPlatform(platform)) {
+      fs.accessSync(filePath, fs.constants.R_OK);
+      return fs.statSync(filePath).isFile();
+    }
     fs.accessSync(filePath, fs.constants.X_OK);
     return true;
   } catch {
@@ -28,12 +36,60 @@ function isExecutable(filePath: string): boolean {
   }
 }
 
+function checkCodebuddyVariant(homeDir: string, variant: CodebuddyVariant): DoctorCheck {
+  const dirName = variant === "workbuddy" ? ".workbuddy" : ".codebuddy";
+  const cfgDir = path.join(homeDir, dirName);
+  const mcpPath = path.join(cfgDir, "mcp.json");
+  const settingsPath = path.join(cfgDir, "settings.json");
+  const skillPath = path.join(cfgDir, "skills", "wiki-mem", "SKILL.md");
+
+  let hasMcp = false;
+  if (fs.existsSync(mcpPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(mcpPath, "utf8")) as {
+        mcpServers?: Record<string, unknown>;
+      };
+      hasMcp = Boolean(parsed?.mcpServers && "wiki-mem" in parsed.mcpServers);
+    } catch {
+      hasMcp = false;
+    }
+  }
+
+  const hasHooks =
+    fs.existsSync(settingsPath) &&
+    CODEBUDDY_HOOK_MARKER_RE.test(fs.readFileSync(settingsPath, "utf8"));
+  const hasSkill = fs.existsSync(skillPath);
+
+  if (hasMcp && hasHooks && hasSkill) {
+    return {
+      component: variant,
+      status: "ok",
+      detail: `Configured in ${cfgDir} (mcp.json, settings.json hooks, skills/wiki-mem/SKILL.md)`,
+    };
+  }
+  if (!hasMcp && !hasHooks && !hasSkill) {
+    return {
+      component: variant,
+      status: "warn",
+      detail: `Not installed in ${cfgDir} (run 'wiki-mem install ${variant}')`,
+    };
+  }
+  return {
+    component: variant,
+    status: "error",
+    detail: `Partially installed in ${cfgDir}: mcp=${hasMcp}, hooks=${hasHooks}, skill=${hasSkill}`,
+  };
+}
+
 export function runDoctor(options: {
   rootDir: string;
   homeDir?: string;
   qoderBin?: string;
+  platform?: NodeJS.Platform;
 }): DoctorReport {
   const homeDir = options.homeDir ?? os.homedir();
+  const platform = options.platform ?? process.platform;
+  const binName = binaryFilename(platform);
   const checks: DoctorCheck[] = [];
 
   // 1. Wiki store health
@@ -68,11 +124,11 @@ export function runDoctor(options: {
       "mcp_config.json",
       "hooks.json",
       "assets/logo.svg",
-      "bin/wiki-mem",
+      `bin/${binName}`,
       "skills/wiki-mem/SKILL.md",
     ];
     const missing = required.filter((f) => !fs.existsSync(path.join(agyDir, f)));
-    const binOk = isExecutable(path.join(agyDir, "bin", "wiki-mem"));
+    const binOk = isExecutable(path.join(agyDir, "bin", binName), platform);
     if (missing.length > 0 || !binOk) {
       checks.push({
         component: "antigravity",
@@ -106,8 +162,10 @@ export function runDoctor(options: {
       }
     }
   }
-  const qoderCli = spawnSync(options.qoderBin ?? "qoder", ["--version"], {
+  const qoderBin = options.qoderBin ?? "qoder";
+  const qoderCli = spawnSync(qoderBin, ["--version"], {
     encoding: "utf8",
+    shell: isWindowsPlatform(platform) && qoderBin === "qoder",
   });
   const hasQoderCli = !qoderCli.error && qoderCli.status === 0;
   if (qoderRegistered) {
@@ -133,7 +191,7 @@ export function runDoctor(options: {
 
   const hasCodexHooks =
     fs.existsSync(codexHooksPath) &&
-    fs.readFileSync(codexHooksPath, "utf8").includes("wiki-mem hook --harness codex");
+    CODEX_HOOK_MARKER_RE.test(fs.readFileSync(codexHooksPath, "utf8"));
 
   const codexPluginCacheDir = path.join(codexDir, "plugins", "cache", CODEX_MARKETPLACE_NAME, "wiki-mem");
   const hasNativePluginConfig =
@@ -167,6 +225,12 @@ export function runDoctor(options: {
       status: "error",
       detail: `Partially installed in ${codexDir}: hooks=${hasCodexHooks}, nativePlugin=${hasNativePluginConfig}, skill=${hasCodexSkill}, mcp=${hasCodexMcp}`,
     });
+  }
+
+  // 5. CodeBuddy Code (~/.codebuddy) and WorkBuddy Code (~/.workbuddy when present)
+  checks.push(checkCodebuddyVariant(homeDir, "codebuddy"));
+  if (fs.existsSync(path.join(homeDir, ".workbuddy"))) {
+    checks.push(checkCodebuddyVariant(homeDir, "workbuddy"));
   }
 
   return {

@@ -433,4 +433,69 @@ describe("harness hook protocol adapters", () => {
     // Malformed stdin JSON -> fail-open {}
     expect(handleHook("qoder", "session-start", "{broken json", root)).toBe("{}");
   });
+
+  test("CodeBuddy & WorkBuddy SessionStart and PostToolUse return hookSpecificOutput and deduplicate", () => {
+    const root = makeTempDir();
+    const ws = makeTempDir("ws-cb-");
+    const engine = new WikiEngine(root);
+    engine.init();
+
+    engine.upsert({
+      path: "facts/maven.md",
+      title: "Internal Maven",
+      summary: "Corp Nexus",
+      content: "mvn settings",
+      meta: {
+        triggers: {
+          files: ["pom.xml"],
+          errorPatterns: ["Could not transfer artifact"],
+        },
+      },
+    });
+    fs.writeFileSync(path.join(ws, "pom.xml"), "<project/>", "utf8");
+
+    const cbStart = JSON.parse(
+      handleHook(
+        "codebuddy",
+        "session-start",
+        JSON.stringify({ session_id: "cb-sess-1", cwd: ws }),
+        root,
+      ),
+    );
+    expect(cbStart.hookSpecificOutput?.hookEventName).toBe("SessionStart");
+    expect(cbStart.hookSpecificOutput?.additionalContext).toContain("facts/maven.md");
+
+    const wbPost1 = JSON.parse(
+      handleHook(
+        "workbuddy",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "wb-sess-1",
+          cwd: ws,
+          tool_response: { is_error: true, stderr: "Could not transfer artifact" },
+        }),
+        root,
+      ),
+    );
+    expect(wbPost1.hookSpecificOutput?.hookEventName).toBe("PostToolUse");
+    expect(wbPost1.hookSpecificOutput?.additionalContext).toContain("facts/maven.md");
+
+    // Duplicate error in same WorkBuddy session -> deduplicated {}
+    const wbPost2 = JSON.parse(
+      handleHook(
+        "workbuddy",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "wb-sess-1",
+          cwd: ws,
+          error: "Could not transfer artifact",
+        }),
+        root,
+      ),
+    );
+    expect(wbPost2).toEqual({});
+
+    // Malformed stdin -> fail-open {}
+    expect(handleHook("codebuddy", "session-start", "{bad", root)).toBe("{}");
+  });
 });

@@ -6,6 +6,7 @@ import { WikiEngine } from "./core/engine.js";
 import type { QueryKind } from "./core/types.js";
 import { handleHook, isHarnessName, isHookEventName } from "./hooks/index.js";
 import { installAntigravity } from "./installer/antigravity.js";
+import { installCodebuddy } from "./installer/codebuddy.js";
 import { installCodex } from "./installer/codex.js";
 import { runDoctor } from "./installer/doctor.js";
 import { installQoder } from "./installer/qoder.js";
@@ -22,10 +23,10 @@ Usage:
   wiki-mem index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
   wiki-mem search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
   wiki-mem lint [--dir <path>] [--fix-index] [--json]
-  wiki-mem install <antigravity|qoder|codex|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
+  wiki-mem install <antigravity|qoder|codex|codebuddy|workbuddy|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
   wiki-mem doctor [--dir <path>] [--json]
   wiki-mem mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
-  wiki-mem hook --harness <qoder|codex|antigravity> --event <session-start|post-tool-use> [--dir <path>]
+  wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use> [--dir <path>]
   wiki-mem --version | --help
 
 Environment:
@@ -338,9 +339,10 @@ function main(): void {
 
     case "install": {
       const target = parsed.positionals[0] ?? "all";
-      if (!["antigravity", "qoder", "codex", "all"].includes(target)) {
+      const validTargets = ["antigravity", "qoder", "codex", "codebuddy", "workbuddy", "all"];
+      if (!validTargets.includes(target)) {
         console.error(
-          `Invalid install target '${target}'. Expected: antigravity, qoder, codex, or all.`,
+          `Invalid install target '${target}'. Expected: antigravity, qoder, codex, codebuddy, workbuddy, or all.`,
         );
         process.exitCode = 1;
         return;
@@ -349,7 +351,9 @@ function main(): void {
       const bundleOnly = parsed.flags["bundle-only"] === true;
       const repoRoot = process.cwd();
       const targets =
-        target === "all" ? (["antigravity", "qoder", "codex"] as const) : ([target] as const);
+        target === "all"
+          ? (["antigravity", "qoder", "codex", "codebuddy"] as const)
+          : ([target] as const);
 
       // Ensure wiki store exists on real install (empty clean structure, no fake facts)
       if (!bundleOnly) {
@@ -363,27 +367,58 @@ function main(): void {
             installAntigravity({
               binaryPath,
               repoRoot,
-              bundleDir: path.join(repoRoot, "dist", "plugins", "antigravity"),
+              bundleDir: bundleOnly
+                ? path.join(repoRoot, "dist", "plugins", "antigravity")
+                : undefined,
               bundleOnly,
             }),
           );
         } else if (t === "qoder") {
-          results.push(
-            installQoder({
-              binaryPath,
-              repoRoot,
-              bundleDir: path.join(repoRoot, "dist", "plugins", "qoder"),
-              bundleOnly,
-            }),
-          );
+          try {
+            results.push(
+              installQoder({
+                binaryPath,
+                repoRoot,
+                bundleDir: bundleOnly
+                  ? path.join(repoRoot, "dist", "plugins", "qoder")
+                  : undefined,
+                bundleOnly,
+                wikiDir: rootDir,
+              }),
+            );
+          } catch (err) {
+            // In `install all`, gracefully skip Qoder if its CLI isn't present on this machine
+            if (target === "all") {
+              results.push({
+                harness: "qoder",
+                skipped: true,
+                reason: (err as Error).message,
+              });
+            } else {
+              throw err;
+            }
+          }
         } else if (t === "codex") {
           results.push(
             installCodex({
               binaryPath,
               repoRoot,
-              bundleDir: path.join(repoRoot, "dist", "plugins", "codex"),
+              bundleDir: bundleOnly ? path.join(repoRoot, "dist", "plugins", "codex") : undefined,
               bundleOnly,
               wikiDir: rootDir,
+            }),
+          );
+        } else if (t === "codebuddy" || t === "workbuddy") {
+          results.push(
+            installCodebuddy({
+              binaryPath,
+              repoRoot,
+              bundleDir: bundleOnly
+                ? path.join(repoRoot, "dist", "plugins", "codebuddy")
+                : undefined,
+              bundleOnly,
+              wikiDir: rootDir,
+              variant: t === "workbuddy" ? "workbuddy" : "auto",
             }),
           );
         }
@@ -393,6 +428,10 @@ function main(): void {
         console.log(JSON.stringify(results, null, 2));
       } else {
         for (const r of results as Array<Record<string, unknown>>) {
+          if (r.skipped === true) {
+            console.log(`[${String(r.harness)}] skipped (${String(r.reason ?? "unavailable")})`);
+            continue;
+          }
           console.log(`[${String(r.harness)}] bundle=${String(r.bundleDir ?? "-")}`);
           if (r.installedDir) {
             console.log(`  installed: ${String(r.installedDir)}`);
@@ -423,6 +462,18 @@ function main(): void {
                 `  codex mcp:    ${String(r.configTomlPath)} (changed=${String(r.configTomlChanged)}, backup=${String(r.configTomlBackupPath ?? "none")})`,
               );
               console.log(`  codex skill:  ${String(r.skillPath)}`);
+            }
+          }
+          if (Array.isArray(r.targets)) {
+            for (const tgt of r.targets as Array<Record<string, unknown>>) {
+              const v = String(tgt.variant);
+              console.log(
+                `  ${v} mcp:      ${String(tgt.mcpPath)} (changed=${String(tgt.mcpChanged)}, backup=${String(tgt.mcpBackupPath ?? "none")})`,
+              );
+              console.log(
+                `  ${v} hooks:    ${String(tgt.settingsPath)} (changed=${String(tgt.settingsChanged)}, backup=${String(tgt.settingsBackupPath ?? "none")})`,
+              );
+              console.log(`  ${v} skill:    ${String(tgt.skillPath)}`);
             }
           }
         }

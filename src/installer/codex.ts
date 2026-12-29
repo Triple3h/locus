@@ -3,9 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  binaryFilename,
   copyExecutable,
   createTimestampedBackup,
+  isWindowsPlatform,
   PLUGIN_VERSION,
+  quoteCommandArg,
   resolveBinaryPath,
   resolveLogoSvg,
   resolveSkillContent,
@@ -24,6 +27,7 @@ export interface CodexInstallOptions {
   homeDir?: string;
   wikiDir?: string;
   codexBin?: string;
+  platform?: NodeJS.Platform;
 }
 
 export interface CodexInstallResult {
@@ -66,7 +70,7 @@ interface CodexHooksDoc {
   [key: string]: unknown;
 }
 
-const WIKI_MEM_HOOK_MARKER = "wiki-mem hook --harness codex";
+const WIKI_MEM_HOOK_MARKER_RE = /wiki-mem(?:\.exe)?["']?\s+hook\s+--harness\s+codex/i;
 
 function isWikiMemGroup(group: CodexHookGroup): boolean {
   if (!Array.isArray(group.hooks)) {
@@ -75,27 +79,21 @@ function isWikiMemGroup(group: CodexHookGroup): boolean {
   return group.hooks.some(
     (h) =>
       typeof h?.command === "string" &&
-      (h.command.includes(WIKI_MEM_HOOK_MARKER) ||
+      (WIKI_MEM_HOOK_MARKER_RE.test(h.command) ||
         (typeof h.statusMessage === "string" && h.statusMessage.startsWith("wiki-mem:"))),
   );
-}
-
-function shellQuote(arg: string): string {
-  if (/^[a-zA-Z0-9_./:-]+$/.test(arg)) {
-    return arg;
-  }
-  return `"${arg.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
 function buildCodexHookGroup(
   binaryPath: string,
   event: "session-start" | "post-tool-use",
+  platform: NodeJS.Platform = process.platform,
 ): CodexHookGroup {
   return {
     hooks: [
       {
         type: "command",
-        command: `${shellQuote(binaryPath)} hook --harness codex --event ${event}`,
+        command: `${quoteCommandArg(binaryPath, platform)} hook --harness codex --event ${event}`,
         timeout: 3,
         statusMessage:
           event === "session-start"
@@ -109,6 +107,7 @@ function buildCodexHookGroup(
 export function mergeCodexHooksJson(
   existingRaw: string | null,
   binaryPath: string,
+  platform: NodeJS.Platform = process.platform,
 ): { content: string; changed: boolean } {
   let doc: CodexHooksDoc = {};
   if (existingRaw && existingRaw.trim().length > 0) {
@@ -128,7 +127,7 @@ export function mergeCodexHooksJson(
     cliEvent: "session-start" | "post-tool-use",
   ): void => {
     const existingList = Array.isArray(doc.hooks![eventKey]) ? [...doc.hooks![eventKey]!] : [];
-    const desired = buildCodexHookGroup(binaryPath, cliEvent);
+    const desired = buildCodexHookGroup(binaryPath, cliEvent, platform);
 
     const existingIdx = existingList.findIndex(isWikiMemGroup);
     if (existingIdx >= 0) {
@@ -269,10 +268,14 @@ export function generateCodexBundle(
     skillContent: string;
     logoSvg?: string;
     version?: string;
+    platform?: NodeJS.Platform;
   },
 ): string[] {
   const version = options.version ?? PLUGIN_VERSION;
-  const mcpCommand = options.mcpCommandPath ?? "./bin/wiki-mem";
+  const platform = options.platform ?? process.platform;
+  const binName = binaryFilename(platform);
+  const defaultMcpCommand = isWindowsPlatform(platform) ? ".\\bin\\wiki-mem.exe" : "./bin/wiki-mem";
+  const mcpCommand = options.mcpCommandPath ?? defaultMcpCommand;
 
   const pluginJson = {
     name: "wiki-mem",
@@ -316,14 +319,14 @@ export function generateCodexBundle(
   writeJsonFile(path.join(targetDir, ".codex-plugin", "plugin.json"), pluginJson);
   writeJsonFile(path.join(targetDir, ".mcp.json"), mcpJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
-  copyExecutable(options.binaryPath, path.join(targetDir, "bin", "wiki-mem"));
+  copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
 
   return [
     ".codex-plugin/plugin.json",
     ".mcp.json",
     "assets/logo.svg",
-    "bin/wiki-mem",
+    `bin/${binName}`,
     "skills/wiki-mem/SKILL.md",
   ];
 }
@@ -336,6 +339,7 @@ export function generateCodexMarketplace(
     skillContent: string;
     logoSvg?: string;
     version?: string;
+    platform?: NodeJS.Platform;
   },
 ): string[] {
   const marketplaceJson = {
@@ -369,6 +373,7 @@ export function generateCodexMarketplace(
     skillContent: options.skillContent,
     logoSvg: options.logoSvg,
     version: options.version,
+    platform: options.platform,
   });
 
   return [
@@ -381,14 +386,21 @@ function tryInstallNativeCodexPlugin(
   codexBin: string,
   marketplaceDir: string,
   homeDir: string,
+  platform: NodeJS.Platform = process.platform,
 ): { ok: boolean; error?: string } {
   const env = {
     ...process.env,
     HOME: homeDir,
+    USERPROFILE: homeDir,
     CODEX_HOME: path.join(homeDir, ".codex"),
   };
+  const spawnOpts = {
+    encoding: "utf8" as const,
+    env,
+    shell: isWindowsPlatform(platform) && codexBin === "codex",
+  };
 
-  const probe = spawnSync(codexBin, ["plugin", "--help"], { encoding: "utf8", env });
+  const probe = spawnSync(codexBin, ["plugin", "--help"], spawnOpts);
   if (probe.error || probe.status !== 0) {
     return {
       ok: false,
@@ -396,25 +408,16 @@ function tryInstallNativeCodexPlugin(
     };
   }
 
-  const addMp = spawnSync(codexBin, ["plugin", "marketplace", "add", marketplaceDir], {
-    encoding: "utf8",
-    env,
-  });
+  const addMp = spawnSync(codexBin, ["plugin", "marketplace", "add", marketplaceDir], spawnOpts);
   const mpOut = `${addMp.stdout ?? ""}${addMp.stderr ?? ""}`;
   if (addMp.status !== 0 && !/already/i.test(mpOut)) {
     return { ok: false, error: `codex plugin marketplace add failed: ${mpOut.trim()}` };
   }
 
   // Remove any previously cached version so reinstall picks up fresh SKILL.md / manifest / assets
-  spawnSync(codexBin, ["plugin", "remove", CODEX_PLUGIN_SELECTOR], {
-    encoding: "utf8",
-    env,
-  });
+  spawnSync(codexBin, ["plugin", "remove", CODEX_PLUGIN_SELECTOR], spawnOpts);
 
-  const addPlugin = spawnSync(codexBin, ["plugin", "add", CODEX_PLUGIN_SELECTOR], {
-    encoding: "utf8",
-    env,
-  });
+  const addPlugin = spawnSync(codexBin, ["plugin", "add", CODEX_PLUGIN_SELECTOR], spawnOpts);
   if (addPlugin.status !== 0) {
     const out = `${addPlugin.stdout ?? ""}${addPlugin.stderr ?? ""}`.trim();
     return { ok: false, error: `codex plugin add failed: ${out}` };
@@ -424,20 +427,25 @@ function tryInstallNativeCodexPlugin(
 }
 
 export function installCodex(options: CodexInstallOptions = {}): CodexInstallResult {
-  const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot);
+  const platform = options.platform ?? process.platform;
+  const binName = binaryFilename(platform);
+  const binaryPath = resolveBinaryPath(options.binaryPath, options.repoRoot, platform);
   const skillContent = resolveSkillContent(options.repoRoot);
   const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
   const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
-  const installedBinaryPath = path.join(wikiDir, "bin", "wiki-mem");
+  const installedBinaryPath = isWindowsPlatform(platform)
+    ? path.win32.join(wikiDir, "bin", binName)
+    : path.join(wikiDir, "bin", binName);
+  const copyTargetBinaryPath = path.join(wikiDir, "bin", binName);
 
   let files: string[] = [];
   if (options.bundleDir) {
     files = generateCodexBundle(options.bundleDir, {
       binaryPath,
-      mcpCommandPath: "./bin/wiki-mem",
       skillContent,
       logoSvg,
+      platform,
     });
   }
 
@@ -449,15 +457,15 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     };
   }
 
-  // Copy stable binary into ~/.wiki-mem/bin/wiki-mem for Codex hooks & plugin MCP
-  copyExecutable(binaryPath, installedBinaryPath);
+  // Copy stable binary into ~/.wiki-mem/bin/wiki-mem[.exe] for Codex hooks & plugin MCP
+  copyExecutable(binaryPath, copyTargetBinaryPath, platform);
 
   const codexDir = path.join(homeDir, ".codex");
 
   // Always idempotently merge ~/.codex/hooks.json with timestamped backup
   const hooksPath = path.join(codexDir, "hooks.json");
   const existingHooks = fs.existsSync(hooksPath) ? fs.readFileSync(hooksPath, "utf8") : null;
-  const hooksMerged = mergeCodexHooksJson(existingHooks, installedBinaryPath);
+  const hooksMerged = mergeCodexHooksJson(existingHooks, installedBinaryPath, platform);
   let hooksBackupPath: string | null = null;
   if (hooksMerged.changed) {
     hooksBackupPath = createTimestampedBackup(hooksPath);
@@ -471,6 +479,7 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     mcpCommandPath: installedBinaryPath,
     skillContent,
     logoSvg,
+    platform,
   });
 
   const configTomlPath = path.join(codexDir, "config.toml");
@@ -478,7 +487,7 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
 
   // Try official native Codex plugin registration via `codex plugin`
   const codexBin = options.codexBin ?? "codex";
-  const nativeInstall = tryInstallNativeCodexPlugin(codexBin, marketplaceDir, homeDir);
+  const nativeInstall = tryInstallNativeCodexPlugin(codexBin, marketplaceDir, homeDir, platform);
 
   if (nativeInstall.ok) {
     // Clean up legacy standalone [mcp_servers.wiki_mem] and ~/.codex/skills/wiki-mem to avoid duplicates
