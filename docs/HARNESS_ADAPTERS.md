@@ -15,6 +15,7 @@
 | **Skill 目录** | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` |
 | **插件根目录环境变量** | `${QODER_PLUGIN_ROOT}` | 建议使用绝对路径或 `$PATH` 中的 `wiki-mem` | `PLUGIN_ROOT` / `PLUGIN_DATA`（Hook CWD 即插件根目录） |
 | **Phase 1 接入事件** | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` |
+| **原生可视化入口（MCP Apps）** | Qoder Desktop 自动协商 `io.modelcontextprotocol/ui` → `qoder/ui` 全局左侧栏入口（More `…` → WikiMem，可钉住）；Qoder CLI 保持 5 工具零膨胀 | 暂未启用（预留 SEP-1865 自动协商） | `com.google.antigravity/ui`（左侧栏 `global` + 辅助栏 `aux_pane`） |
 
 ---
 

@@ -1,10 +1,25 @@
 import readline from "node:readline";
 import { WikiEngine } from "../core/engine.js";
 import type { FactTriggers, QueryKind, UpsertMetaInput } from "../core/types.js";
+import {
+  callUiTool,
+  getUiResourceReadMeta,
+  getUiToolsForSource,
+  isUiToolName,
+  loadVaultUiHtml,
+  MCP_UI_RESOURCES,
+  VAULT_UI_MIME_TYPE,
+  VAULT_UI_URI,
+} from "./ui-app.js";
 
 const SERVER_NAME = "wiki-mem";
 const SERVER_VERSION = "0.1.0";
-const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
+const SUPPORTED_PROTOCOL_VERSIONS = new Set([
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+]);
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INSTRUCTIONS =
@@ -33,7 +48,12 @@ export interface JsonRpcResponse {
 
 interface McpToolCallResult {
   content: Array<{ type: "text"; text: string }>;
+  structuredContent?: Record<string, unknown>;
   isError?: boolean;
+}
+
+export interface WikiMcpServerOptions {
+  enableUi?: boolean;
 }
 
 export const MCP_TOOLS = [
@@ -299,13 +319,41 @@ function errorToolResult(message: string): McpToolCallResult {
   };
 }
 
+function clientSupportsMcpApps(initParams: Record<string, unknown>): boolean {
+  const caps = initParams.capabilities;
+  if (!caps || typeof caps !== "object" || Array.isArray(caps)) {
+    return false;
+  }
+  const exts = (caps as Record<string, unknown>).extensions;
+  if (!exts || typeof exts !== "object" || Array.isArray(exts)) {
+    return false;
+  }
+  const uiExt = (exts as Record<string, unknown>)["io.modelcontextprotocol/ui"];
+  if (!uiExt || typeof uiExt !== "object" || Array.isArray(uiExt)) {
+    return false;
+  }
+  const mimeTypes = (uiExt as Record<string, unknown>).mimeTypes;
+  return Array.isArray(mimeTypes) && mimeTypes.includes(VAULT_UI_MIME_TYPE);
+}
+
 export class WikiMcpServer {
   private readonly engine: WikiEngine;
   private readonly defaultSource: string;
+  private readonly explicitEnableUi: boolean | undefined;
+  private negotiatedUi: boolean;
 
-  constructor(rootDir: string, defaultSource = "mcp") {
+  constructor(rootDir: string, defaultSource = "mcp", options: WikiMcpServerOptions = {}) {
     this.engine = new WikiEngine(rootDir);
     this.defaultSource = defaultSource;
+    this.explicitEnableUi = options.enableUi;
+    this.negotiatedUi = options.enableUi ?? defaultSource === "antigravity";
+  }
+
+  private get enableUi(): boolean {
+    if (this.explicitEnableUi !== undefined) {
+      return this.explicitEnableUi;
+    }
+    return this.negotiatedUi;
   }
 
   handleMessage(raw: unknown): JsonRpcResponse | null {
@@ -344,19 +392,26 @@ export class WikiMcpServer {
 
     switch (req.method) {
       case "initialize": {
+        if (this.explicitEnableUi === undefined && clientSupportsMcpApps(params)) {
+          this.negotiatedUi = true;
+        }
         const clientVersion = asString(params.protocolVersion);
         const protocolVersion =
           clientVersion && SUPPORTED_PROTOCOL_VERSIONS.has(clientVersion)
             ? clientVersion
             : DEFAULT_PROTOCOL_VERSION;
+        const capabilities: Record<string, unknown> = {
+          tools: {},
+        };
+        if (this.enableUi) {
+          capabilities.resources = {};
+        }
         return {
           jsonrpc: "2.0",
           id,
           result: {
             protocolVersion,
-            capabilities: {
-              tools: {},
-            },
+            capabilities,
             serverInfo: {
               name: SERVER_NAME,
               version: SERVER_VERSION,
@@ -375,7 +430,58 @@ export class WikiMcpServer {
           jsonrpc: "2.0",
           id,
           result: {
-            tools: MCP_TOOLS,
+            tools: this.enableUi
+              ? [...MCP_TOOLS, ...getUiToolsForSource(this.defaultSource)]
+              : MCP_TOOLS,
+          },
+        };
+      }
+
+      case "resources/list": {
+        if (!this.enableUi) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: { resources: [] },
+          };
+        }
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            resources: MCP_UI_RESOURCES,
+          },
+        };
+      }
+
+      case "resources/read": {
+        if (!this.enableUi) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: "UI resources are not enabled for this server." },
+          };
+        }
+        const uri = asString(params.uri);
+        if (uri !== VAULT_UI_URI) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: `Unknown resource URI: ${String(uri ?? "")}` },
+          };
+        }
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            contents: [
+              {
+                uri: VAULT_UI_URI,
+                mimeType: VAULT_UI_MIME_TYPE,
+                text: loadVaultUiHtml(),
+                _meta: getUiResourceReadMeta(this.defaultSource),
+              },
+            ],
           },
         };
       }
@@ -414,6 +520,9 @@ export class WikiMcpServer {
   }
 
   callTool(name: string, args: Record<string, unknown>): McpToolCallResult {
+    if (this.enableUi && isUiToolName(name)) {
+      return callUiTool(this.engine, this.defaultSource, name, args);
+    }
     try {
       switch (name) {
         case "mem_index": {

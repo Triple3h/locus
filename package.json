@@ -10,14 +10,16 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "build": "bun build --compile src/cli.ts --outfile dist/wiki-mem",
-    "build:node": "tsc -p tsconfig.build.json",
+    "build:ui": "bun run scripts/build-ui.ts",
+    "build": "bun run build:ui && bun build --compile src/cli.ts --outfile dist/wiki-mem",
+    "build:node": "bun run build:ui && tsc -p tsconfig.build.json",
     "dev": "bun run src/cli.ts"
   },
   "engines": {
     "node": ">=24.0.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@types/bun": "latest",
     "@types/node": "^24.0.0",
     "typescript": "^5.8.0"

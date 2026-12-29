@@ -39,6 +39,14 @@ export function generateQoderBundle(
     version,
     description:
       "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
+    descriptionZh:
+      "面向多端 Coding Agent 的本地 Markdown 记忆层——环境事实卡、跨项目经验页、健康体检与确定性低延迟唤醒。",
+    logo: "./assets/logo.svg",
+    category: "developer-tools",
+    keywords: ["qoder-plugin", "memory", "wiki", "markdown", "mcp-app"],
+    skills: "./skills/",
+    hooks: "./hooks/hooks.json",
+    mcpServers: "./.mcp.json",
   };
 
   const mcpJson = {

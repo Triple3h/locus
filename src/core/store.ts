@@ -325,27 +325,58 @@ export function listDocs(rootDir: string, kind: QueryKind = "all"): WikiDoc[] {
   return docs;
 }
 
-export function countRawFiles(rootDir: string): number {
+export interface RawFileInfo {
+  path: string;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+export function listRawFiles(rootDir: string): RawFileInfo[] {
   const rawDir = path.join(rootDir, "raw");
   if (!fs.existsSync(rawDir)) {
-    return 0;
+    return [];
   }
-  let count = 0;
-  function walk(dir: string): void {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  const realRoot = resolveRealRoot(rootDir);
+  const results: RawFileInfo[] = [];
+
+  function walk(dir: string, relPrefix: string): void {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
       if (entry.name.startsWith(".")) {
         continue;
       }
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.isFile()) {
-        count += 1;
+      const nextAbs = path.join(dir, entry.name);
+      const nextRel = `${relPrefix}/${entry.name}`;
+      let realNext: string;
+      try {
+        realNext = fs.realpathSync(nextAbs);
+      } catch {
+        continue;
+      }
+      const relToRoot = path.relative(realRoot, realNext);
+      if (relToRoot.startsWith("..") || path.isAbsolute(relToRoot)) {
+        continue;
+      }
+      const stat = fs.statSync(realNext);
+      if (stat.isDirectory()) {
+        walk(nextAbs, nextRel);
+      } else if (stat.isFile()) {
+        results.push({
+          path: nextRel,
+          sizeBytes: stat.size,
+          mtimeMs: stat.mtimeMs,
+        });
       }
     }
   }
-  walk(rawDir);
-  return count;
+
+  walk(rawDir, "raw");
+  return results;
+}
+
+export function countRawFiles(rootDir: string): number {
+  return listRawFiles(rootDir).length;
 }
 
 export function getDoc(rootDir: string, relPath: string): WikiDoc | null {

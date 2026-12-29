@@ -214,6 +214,12 @@ describe("harness bundle generators, isolated install & doctor", () => {
     expect(fs.existsSync(path.join(qoder.bundleDir, ".qoder-plugin", "plugin.json"))).toBe(true);
     expect(fs.existsSync(path.join(qoder.bundleDir, ".mcp.json"))).toBe(true);
     expect(fs.existsSync(path.join(qoder.bundleDir, "hooks", "hooks.json"))).toBe(true);
+    const qoderPluginJson = JSON.parse(
+      fs.readFileSync(path.join(qoder.bundleDir, ".qoder-plugin", "plugin.json"), "utf8"),
+    );
+    expect(qoderPluginJson.logo).toBe("./assets/logo.svg");
+    expect(qoderPluginJson.keywords).toContain("mcp-app");
+    expect(qoderPluginJson.mcpServers).toBe("./.mcp.json");
 
     // 3. Codex full isolated install
     const codex = installCodex({

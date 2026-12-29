@@ -71,3 +71,20 @@ export function writeDefaultConfig(rootDir: string, overwrite = false): boolean 
   fs.writeFileSync(configPath, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`, "utf8");
   return true;
 }
+
+export function updateConfig(rootDir: string, patch: Partial<WikiConfig>): WikiConfig {
+  fs.mkdirSync(rootDir, { recursive: true });
+  const current = loadConfig(rootDir);
+  const next: WikiConfig = {
+    maxFacts: positiveInt(patch.maxFacts, current.maxFacts),
+    maxWiki: positiveInt(patch.maxWiki, current.maxWiki),
+    maxLinesPerDoc: positiveInt(patch.maxLinesPerDoc, current.maxLinesPerDoc),
+    staleDays: positiveInt(patch.staleDays, current.staleDays),
+    trashRetentionDays: positiveInt(patch.trashRetentionDays, current.trashRetentionDays),
+    recallMode: parseRecallMode(patch.recallMode, current.recallMode),
+    maxTopicHintChars: positiveInt(patch.maxTopicHintChars, current.maxTopicHintChars),
+  };
+  const configPath = path.join(rootDir, "config.json");
+  fs.writeFileSync(configPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  return next;
+}

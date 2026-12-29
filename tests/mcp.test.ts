@@ -23,9 +23,9 @@ afterEach(() => {
 describe("MCP server protocol & 5-tool contract", () => {
   test("handles initialize, notifications, tools/list, and full CRUD lifecycle with index/log consistency", () => {
     const root = makeTempDir();
-    const server = new WikiMcpServer(root, "antigravity");
+    const server = new WikiMcpServer(root, "qoder");
 
-    // 1. initialize
+    // 1. initialize (non-UI harness omits resources capability)
     const initResp = server.handleMessage({
       jsonrpc: "2.0",
       id: 1,
@@ -33,14 +33,19 @@ describe("MCP server protocol & 5-tool contract", () => {
       params: { protocolVersion: "2025-03-26", clientInfo: { name: "test", version: "1.0" } },
     });
     expect(initResp?.id).toBe(1);
-    expect((initResp?.result as { protocolVersion: string }).protocolVersion).toBe("2025-03-26");
+    const initResult = initResp?.result as {
+      protocolVersion: string;
+      capabilities: Record<string, unknown>;
+    };
+    expect(initResult.protocolVersion).toBe("2025-03-26");
+    expect(initResult.capabilities.resources).toBeUndefined();
 
     // 2. notification returns null (no response)
     expect(
       server.handleMessage({ jsonrpc: "2.0", method: "notifications/initialized" }),
     ).toBeNull();
 
-    // 3. tools/list returns exact 5 mem_* tools
+    // 3. tools/list returns exact 5 mem_* tools for non-UI harness (qoder/codex)
     const listResp = server.handleMessage({
       jsonrpc: "2.0",
       id: 2,
@@ -143,7 +148,7 @@ describe("MCP server protocol & 5-tool contract", () => {
     expect(fs.existsSync(path.join(root, delPayload.trashPath))).toBe(true);
     expect(fs.readFileSync(path.join(root, "index.md"), "utf8")).toContain("## Facts (0)");
     expect(fs.readFileSync(path.join(root, "log.md"), "utf8")).toContain(
-      "delete | facts/maven.md | source=antigravity",
+      "delete | facts/maven.md | source=qoder",
     );
 
     const searchAfterDelete = server.handleMessage({
@@ -205,5 +210,197 @@ describe("MCP server protocol & 5-tool contract", () => {
     expect(lines.map((l) => l.id)).toEqual([1, 2, 3, 4]);
     const searchText = (lines[3]?.result as { content: Array<{ text: string }> }).content[0]!.text;
     expect(JSON.parse(searchText).count).toBe(1);
+  });
+
+  test("Antigravity MCP App exposes UI resource, global/aux_pane entrypoints, and app-only CRUD tools", () => {
+    const root = makeTempDir();
+    const server = new WikiMcpServer(root, "antigravity");
+
+    // 1. initialize advertises resources capability
+    const initResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18" },
+    });
+    const caps = (initResp?.result as { capabilities: Record<string, unknown> }).capabilities;
+    expect(caps.resources).toBeDefined();
+
+    // 2. resources/list & resources/read return text/html;profile=mcp-app
+    const resList = server.handleMessage({ jsonrpc: "2.0", id: 2, method: "resources/list" });
+    const resources = (resList?.result as { resources: Array<{ uri: string; mimeType: string }> })
+      .resources;
+    expect(resources).toHaveLength(1);
+    expect(resources[0]?.uri).toBe("ui://wiki-mem/vault.html");
+    expect(resources[0]?.mimeType).toBe("text/html;profile=mcp-app");
+
+    const resRead = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "resources/read",
+      params: { uri: "ui://wiki-mem/vault.html" },
+    });
+    const htmlContent = (
+      resRead?.result as { contents: Array<{ uri: string; mimeType: string; text: string }> }
+    ).contents[0];
+    expect(htmlContent?.mimeType).toBe("text/html;profile=mcp-app");
+    expect(htmlContent?.text).toContain("<!doctype html>");
+    expect(htmlContent?.text.length).toBeGreaterThan(1000);
+
+    // 3. tools/list includes mem_vault with Antigravity entrypoints and app-only ui_* tools
+    const listResp = server.handleMessage({ jsonrpc: "2.0", id: 4, method: "tools/list" });
+    const tools = (
+      listResp?.result as { tools: Array<{ name: string; _meta?: Record<string, unknown> }> }
+    ).tools;
+    const vaultTool = tools.find((t) => t.name === "mem_vault");
+    expect(vaultTool).toBeDefined();
+    expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://wiki-mem/vault.html" });
+    const agyMeta = vaultTool?._meta?.["com.google.antigravity/ui"] as {
+      entrypoints: Array<{ type: string; title?: string }>;
+    };
+    expect(agyMeta.entrypoints.map((e) => e.type)).toEqual(["global", "aux_pane"]);
+
+    const appOnlyTools = tools.filter((t) => t.name.startsWith("ui_"));
+    expect(appOnlyTools.length).toBe(7);
+    for (const t of appOnlyTools) {
+      expect(t._meta?.ui).toEqual({ visibility: ["app"] });
+    }
+
+    // 4. Entrypoint call with empty {} works cleanly on an empty Vault
+    const openResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "mem_vault", arguments: {} },
+    });
+    const openStructured = (openResp?.result as { structuredContent: Record<string, unknown> })
+      .structuredContent;
+    expect(openStructured.counts).toEqual({ facts: 0, wiki: 0, raw: 0 });
+
+    // 5. Save, get, search, lint, config update, and soft-delete via app-only tools
+    const saveResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "tools/call",
+      params: {
+        name: "ui_doc_save",
+        arguments: {
+          path: "facts/docker.md",
+          title: "Internal Docker Registry",
+          summary: "Corp mirror and buildx settings",
+          content: "Use `registry.corp.local`.",
+          meta: { tags: ["docker"], triggers: { files: ["Dockerfile"] } },
+        },
+      },
+    });
+    const saveStructured = (saveResp?.result as { structuredContent: Record<string, unknown> })
+      .structuredContent;
+    expect(saveStructured.action).toBe("created");
+
+    const getResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "tools/call",
+      params: { name: "ui_doc_get", arguments: { path: "facts/docker.md" } },
+    });
+    const getStructured = (getResp?.result as { structuredContent: Record<string, unknown> })
+      .structuredContent;
+    expect(getStructured.title).toBe("Internal Docker Registry");
+    expect(String(getStructured.fileUri)).toStartWith("file://");
+
+    const cfgResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: { name: "ui_config_update", arguments: { recallMode: "strict" } },
+    });
+    const cfgStructured = (cfgResp?.result as {
+      structuredContent: { config: { recallMode: string }; snapshot: { recentLog: Array<{ action?: string; source?: string }> } };
+    }).structuredContent;
+    expect(cfgStructured.config.recallMode).toBe("strict");
+    expect(cfgStructured.snapshot.recentLog[0]?.action).toBe("config");
+    expect(cfgStructured.snapshot.recentLog[0]?.source).toBe("antigravity-ui");
+
+    const delResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/call",
+      params: {
+        name: "ui_doc_delete",
+        arguments: { path: "facts/docker.md", reason: "cleanup test" },
+      },
+    });
+    const delStructured = (delResp?.result as {
+      structuredContent: { snapshot: { counts: { facts: number } } };
+    }).structuredContent;
+    expect(delStructured.snapshot.counts.facts).toBe(0);
+  });
+
+  test("Qoder Desktop dynamically negotiates MCP Apps via initialize capability while Qoder CLI stays 5-tool lean", () => {
+    const root = makeTempDir();
+    const server = new WikiMcpServer(root, "qoder");
+
+    // Simulate Qoder Desktop initialize advertising io.modelcontextprotocol/ui
+    const initResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {
+          extensions: {
+            "io.modelcontextprotocol/ui": {
+              mimeTypes: ["text/html;profile=mcp-app"],
+            },
+          },
+        },
+      },
+    });
+    const initResult = initResp?.result as {
+      protocolVersion: string;
+      capabilities: Record<string, unknown>;
+    };
+    expect(initResult.protocolVersion).toBe("2025-11-25");
+    expect(initResult.capabilities.resources).toBeDefined();
+
+    // tools/list returns mem_vault with qoder/ui global entrypoint, app-only visibility, and light/dark icons
+    const listResp = server.handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const tools = (
+      listResp?.result as {
+        tools: Array<{
+          name: string;
+          icons?: Array<{ theme: string; src: string }>;
+          _meta?: Record<string, unknown>;
+        }>;
+      }
+    ).tools;
+    const vaultTool = tools.find((t) => t.name === "mem_vault");
+    expect(vaultTool).toBeDefined();
+    expect(vaultTool?.icons?.map((i) => i.theme)).toEqual(["light", "dark"]);
+    expect(vaultTool?._meta?.ui).toEqual({
+      resourceUri: "ui://wiki-mem/vault.html",
+      visibility: ["app"],
+    });
+    expect(vaultTool?._meta?.["qoder/ui"]).toEqual({
+      entrypoints: [{ type: "global" }],
+    });
+
+    // resources/read returns qoder/ui fullscreen display mode metadata
+    const readResp = server.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "resources/read",
+      params: { uri: "ui://wiki-mem/vault.html" },
+    });
+    const content = (
+      readResp?.result as {
+        contents: Array<{ mimeType: string; _meta?: Record<string, unknown> }>;
+      }
+    ).contents[0];
+    expect(content?.mimeType).toBe("text/html;profile=mcp-app");
+    expect(content?._meta?.["qoder/ui"]).toEqual({
+      availableDisplayModes: ["fullscreen"],
+      preferredDisplayMode: "fullscreen",
+    });
   });
 });

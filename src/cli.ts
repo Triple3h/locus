@@ -24,7 +24,7 @@ Usage:
   wiki-mem lint [--dir <path>] [--fix-index] [--json]
   wiki-mem install <antigravity|qoder|codex|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
   wiki-mem doctor [--dir <path>] [--json]
-  wiki-mem mcp [--source <harness>] [--dir <path>]
+  wiki-mem mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
   wiki-mem hook --harness <qoder|codex|antigravity> --event <session-start|post-tool-use> [--dir <path>]
   wiki-mem --version | --help
 
@@ -163,7 +163,13 @@ function main(): void {
   if (parsed.command === "mcp") {
     const source =
       getStringFlag(parsed.flags, "source") ?? process.env.WIKI_MEM_SOURCE ?? "mcp";
-    const server = new WikiMcpServer(rootDir, source);
+    const enableUi =
+      parsed.flags["no-ui"] === true
+        ? false
+        : parsed.flags.ui === true
+          ? true
+          : undefined;
+    const server = new WikiMcpServer(rootDir, source, { enableUi });
     server.startStdio();
     return;
   }

@@ -80,7 +80,7 @@ function formatLogTimestamp(date = new Date()): string {
 
 export function appendLog(
   rootDir: string,
-  action: "upsert" | "delete" | "init" | "lint" | "rebuild",
+  action: "upsert" | "delete" | "init" | "lint" | "rebuild" | "config",
   targetPath: string,
   source = "cli",
   detail?: string,
