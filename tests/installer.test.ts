@@ -181,12 +181,13 @@ describe("harness bundle generators, isolated install & doctor", () => {
       "utf8",
     );
 
-    // 1. Antigravity
+    // 1. Antigravity (explicit POSIX platform)
     const agy = installAntigravity({
       binaryPath: binPath,
       repoRoot,
       bundleDir: path.join(distDir, "antigravity"),
       homeDir,
+      platform: "darwin",
     });
     const agyPluginJson = JSON.parse(
       fs.readFileSync(path.join(agy.installedDir!, "plugin.json"), "utf8"),
@@ -227,6 +228,7 @@ describe("harness bundle generators, isolated install & doctor", () => {
       repoRoot,
       bundleDir: path.join(distDir, "qoder"),
       bundleOnly: true,
+      platform: "darwin",
     });
     expect(fs.existsSync(path.join(qoder.bundleDir, ".qoder-plugin", "plugin.json"))).toBe(true);
     expect(fs.existsSync(path.join(qoder.bundleDir, ".mcp.json"))).toBe(true);
@@ -246,6 +248,7 @@ describe("harness bundle generators, isolated install & doctor", () => {
       homeDir,
       wikiDir,
       codexBin: "nonexistent-codex-bin",
+      platform: "darwin",
     });
     expect(codex.mode).toBe("legacy-standalone");
     expect(codex.hooksChanged).toBe(true);
@@ -262,7 +265,12 @@ describe("harness bundle generators, isolated install & doctor", () => {
     ).toBe(true);
 
     // 4. Doctor checks isolated homeDir
-    const doc = runDoctor({ rootDir: wikiDir, homeDir, qoderBin: "nonexistent-qoder-bin" });
+    const doc = runDoctor({
+      rootDir: wikiDir,
+      homeDir,
+      qoderBin: "nonexistent-qoder-bin",
+      platform: "darwin",
+    });
     expect(doc.ok).toBe(true);
     const byComp = Object.fromEntries(doc.checks.map((c) => [c.component, c.status]));
     expect(byComp.store).toBe("ok");
@@ -293,10 +301,34 @@ describe("harness bundle generators, isolated install & doctor", () => {
     );
 
     // Fake `codex` CLI simulating `plugin marketplace add`, `plugin remove`, and `plugin add`
-    const fakeCodex = path.join(root, "fake-codex");
-    fs.writeFileSync(
-      fakeCodex,
-      `#!/bin/sh
+    const isWin = process.platform === "win32";
+    const fakeCodex = path.join(root, isWin ? "fake-codex.cmd" : "fake-codex");
+    if (isWin) {
+      fs.writeFileSync(
+        fakeCodex,
+        `@echo off\r\n` +
+          `if "%1"=="plugin" if "%2"=="--help" exit /b 0\r\n` +
+          `if "%1"=="plugin" if "%2"=="marketplace" if "%3"=="add" (\r\n` +
+          `  >> "%CODEX_HOME%\\config.toml" echo.\r\n` +
+          `  >> "%CODEX_HOME%\\config.toml" echo [marketplaces.${CODEX_MARKETPLACE_NAME}]\r\n` +
+          `  >> "%CODEX_HOME%\\config.toml" echo source_type = "local"\r\n` +
+          `  exit /b 0\r\n` +
+          `)\r\n` +
+          `if "%1"=="plugin" if "%2"=="remove" exit /b 0\r\n` +
+          `if "%1"=="plugin" if "%2"=="add" (\r\n` +
+          `  mkdir "%CODEX_HOME%\\plugins\\cache\\${CODEX_MARKETPLACE_NAME}\\wiki-mem\\0.2.0" 2>nul\r\n` +
+          `  >> "%CODEX_HOME%\\config.toml" echo.\r\n` +
+          `  >> "%CODEX_HOME%\\config.toml" echo [plugins."${CODEX_PLUGIN_SELECTOR}"]\r\n` +
+          `  >> "%CODEX_HOME%\\config.toml" echo enabled = true\r\n` +
+          `  exit /b 0\r\n` +
+          `)\r\n` +
+          `exit /b 1\r\n`,
+        "utf8",
+      );
+    } else {
+      fs.writeFileSync(
+        fakeCodex,
+        `#!/bin/sh
 if [ "$1" = "plugin" ] && [ "$2" = "--help" ]; then
   exit 0
 fi
@@ -314,9 +346,10 @@ if [ "$1" = "plugin" ] && [ "$2" = "add" ]; then
 fi
 exit 1
 `,
-      "utf8",
-    );
-    fs.chmodSync(fakeCodex, 0o755);
+        "utf8",
+      );
+      fs.chmodSync(fakeCodex, 0o755);
+    }
 
     const res = installCodex({
       binaryPath: binPath,
@@ -516,8 +549,11 @@ exit 1
     });
     expect(fs.existsSync(path.join(wikiDir, "bin", "wiki-mem.exe"))).toBe(true);
     const codexHooksRaw = fs.readFileSync(codex.hooksPath!, "utf8");
-    expect(codexHooksRaw).toContain("wiki-mem.exe hook --harness codex --event session-start");
-    // Re-merging on Windows is idempotent (regex matches wiki-mem.exe)
+    const codexHooksParsed = JSON.parse(codexHooksRaw);
+    expect(codexHooksParsed.hooks.SessionStart[0].hooks[0].command).toMatch(
+      /wiki-mem\.exe"? hook --harness codex --event session-start/,
+    );
+    // Re-merging on Windows is idempotent (regex matches wiki-mem.exe even when quoted)
     const codexReMerged = mergeCodexHooksJson(codexHooksRaw, codex.installedBinaryPath!, "win32");
     expect(codexReMerged.changed).toBe(false);
 
@@ -532,8 +568,32 @@ exit 1
     const qoderMcp = JSON.parse(fs.readFileSync(path.join(qoder.bundleDir, ".mcp.json"), "utf8"));
     expect(qoderMcp.mcpServers["wiki-mem"].command).toBe("${QODER_PLUGIN_ROOT}/bin/wiki-mem.exe");
 
-    // CodeBuddy on Windows
+    // CodeBuddy on Windows (including path with spaces to verify quoted command detection in doctor)
+    const spacedHome = path.join(root, "John Doe");
+    const spacedWiki = path.join(spacedHome, ".wiki-mem");
+    new WikiEngine(spacedWiki).init();
     const cb = installCodebuddy({
+      binaryPath: binPath,
+      repoRoot,
+      homeDir: spacedHome,
+      wikiDir: spacedWiki,
+      variant: "codebuddy",
+      platform: "win32",
+    });
+    const cbSettings = JSON.parse(fs.readFileSync(cb.targets[0]!.settingsPath, "utf8"));
+    expect(cbSettings.hooks.SessionStart[0].hooks[0].command).toContain(
+      'wiki-mem.exe" hook --harness codebuddy --event session-start',
+    );
+    const spacedDoctor = runDoctor({
+      rootDir: spacedWiki,
+      homeDir: spacedHome,
+      qoderBin: "nonexistent-qoder-bin",
+      platform: "win32",
+    });
+    expect(spacedDoctor.checks.find((c) => c.component === "codebuddy")?.status).toBe("ok");
+
+    // Also install CodeBuddy into main homeDir for unified doctor check below
+    installCodebuddy({
       binaryPath: binPath,
       repoRoot,
       homeDir,
@@ -541,10 +601,6 @@ exit 1
       variant: "codebuddy",
       platform: "win32",
     });
-    const cbSettings = JSON.parse(fs.readFileSync(cb.targets[0]!.settingsPath, "utf8"));
-    expect(cbSettings.hooks.SessionStart[0].hooks[0].command).toContain(
-      "wiki-mem.exe hook --harness codebuddy --event session-start",
-    );
 
     // Doctor on Windows validates bin/wiki-mem.exe, Codex .exe hooks, and CodeBuddy
     const doctor = runDoctor({

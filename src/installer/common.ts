@@ -18,7 +18,7 @@ export function binaryFilename(platform: NodeJS.Platform = process.platform): st
 
 export function quoteCommandArg(arg: string, platform: NodeJS.Platform = process.platform): string {
   if (isWindowsPlatform(platform)) {
-    if (/^[a-zA-Z0-9_./:\\-]+$/.test(arg)) {
+    if (/^[a-zA-Z0-9_./:\\~-]+$/.test(arg)) {
       return arg;
     }
     return `"${arg.replace(/"/g, '\\"')}"`;

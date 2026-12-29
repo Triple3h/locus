@@ -36,6 +36,35 @@ function isExecutable(filePath: string, platform: NodeJS.Platform = process.plat
   }
 }
 
+function hooksJsonContainsMarker(filePath: string, markerRe: RegExp): boolean {
+  if (!fs.existsSync(filePath)) {
+    return false;
+  }
+  const raw = fs.readFileSync(filePath, "utf8");
+  try {
+    const parsed = JSON.parse(raw) as {
+      hooks?: Record<string, Array<{ hooks?: Array<{ command?: unknown }> }>>;
+    };
+    if (parsed?.hooks && typeof parsed.hooks === "object") {
+      for (const groups of Object.values(parsed.hooks)) {
+        if (!Array.isArray(groups)) continue;
+        for (const group of groups) {
+          if (!Array.isArray(group?.hooks)) continue;
+          for (const handler of group.hooks) {
+            if (typeof handler?.command === "string" && markerRe.test(handler.command)) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+  } catch {
+    // Fall back to raw text check if JSON is malformed
+  }
+  return markerRe.test(raw);
+}
+
 function checkCodebuddyVariant(homeDir: string, variant: CodebuddyVariant): DoctorCheck {
   const dirName = variant === "workbuddy" ? ".workbuddy" : ".codebuddy";
   const cfgDir = path.join(homeDir, dirName);
@@ -55,9 +84,7 @@ function checkCodebuddyVariant(homeDir: string, variant: CodebuddyVariant): Doct
     }
   }
 
-  const hasHooks =
-    fs.existsSync(settingsPath) &&
-    CODEBUDDY_HOOK_MARKER_RE.test(fs.readFileSync(settingsPath, "utf8"));
+  const hasHooks = hooksJsonContainsMarker(settingsPath, CODEBUDDY_HOOK_MARKER_RE);
   const hasSkill = fs.existsSync(skillPath);
 
   if (hasMcp && hasHooks && hasSkill) {
@@ -189,9 +216,7 @@ export function runDoctor(options: {
   const codexTomlPath = path.join(codexDir, "config.toml");
   const codexTomlRaw = fs.existsSync(codexTomlPath) ? fs.readFileSync(codexTomlPath, "utf8") : "";
 
-  const hasCodexHooks =
-    fs.existsSync(codexHooksPath) &&
-    CODEX_HOOK_MARKER_RE.test(fs.readFileSync(codexHooksPath, "utf8"));
+  const hasCodexHooks = hooksJsonContainsMarker(codexHooksPath, CODEX_HOOK_MARKER_RE);
 
   const codexPluginCacheDir = path.join(codexDir, "plugins", "cache", CODEX_MARKETPLACE_NAME, "wiki-mem");
   const hasNativePluginConfig =

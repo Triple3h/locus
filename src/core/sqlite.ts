@@ -17,10 +17,43 @@ const require = createRequire(import.meta.url);
 export function openSqlite(dbPath: string): SqliteDatabase {
   const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== "undefined";
   if (isBun) {
+    type BunStatement = SqliteStatement & { finalize?: () => void };
     const bunSqlite = require("bun:sqlite") as {
-      Database: new (filename: string) => SqliteDatabase;
+      Database: new (filename: string) => {
+        exec(sql: string): void;
+        prepare(sql: string): BunStatement;
+        close(): void;
+        clearQueryCache?: () => void;
+      };
     };
-    return new bunSqlite.Database(dbPath);
+    const rawDb = new bunSqlite.Database(dbPath);
+    const statements: BunStatement[] = [];
+    return {
+      exec(sql: string) {
+        rawDb.exec(sql);
+      },
+      prepare(sql: string): SqliteStatement {
+        const stmt = rawDb.prepare(sql);
+        statements.push(stmt);
+        return stmt;
+      },
+      close() {
+        for (const stmt of statements) {
+          try {
+            stmt.finalize?.();
+          } catch {
+            // ignore
+          }
+        }
+        statements.length = 0;
+        try {
+          rawDb.clearQueryCache?.();
+        } catch {
+          // ignore
+        }
+        rawDb.close();
+      },
+    };
   }
 
   // Dynamic specifier prevents Bun bundler from trying to inline node:sqlite

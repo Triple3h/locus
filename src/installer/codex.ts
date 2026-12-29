@@ -397,7 +397,9 @@ function tryInstallNativeCodexPlugin(
   const spawnOpts = {
     encoding: "utf8" as const,
     env,
-    shell: isWindowsPlatform(platform) && codexBin === "codex",
+    shell:
+      isWindowsPlatform(platform) &&
+      (codexBin === "codex" || /\.(?:cmd|bat)$/i.test(codexBin)),
   };
 
   const probe = spawnSync(codexBin, ["plugin", "--help"], spawnOpts);
