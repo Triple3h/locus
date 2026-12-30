@@ -32,8 +32,8 @@
 
 | 字段 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `recallMode` | `"balanced"` | `"balanced"` 在 `SessionStart` 附加 1 行极简主题目录（~30–50 Token）；`"strict"` 未命中触发条件时彻底 0 Token 静默 |
-| `maxTopicHintChars` | `320` | `balanced` 模式下主题索引行的最大字符预算 |
+| `recallMode` | `"balanced"` | `balanced` 可附主题列表，Codex、Qoder 还会收到一行发现提醒。`strict` 只返回命中的指针。此设置不控制 Antigravity 的插件常驻规则。 |
+| `maxTopicHintChars` | `240` | 仅限制主题列表的字符预算，不含行为提醒 |
 | `maxFacts` | `20` | Fact Cards 软上限（超出时 `mem_upsert` 与 `lint` 发出告警） |
 | `maxWiki` | `60` | Wiki Pages 软上限 |
 | `maxLinesPerDoc` | `120` | 单篇文档建议行数上限 |
@@ -83,7 +83,7 @@ wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <s
 
 ## 4. 极薄 MCP 契约（5 个确定性工具）
 
-零后台 LLM 调用，全部工具统一 `mem_` 前缀：
+当前 Agent 依照 [Skill](../shared/skills/wiki-mem/SKILL.md) 提议、核对和维护页面。MCP 不调用后台模型，也不会在用户忽略建议时记录临时内容。工具不替 Agent 判断用户授权。多个页面分别写入，遇到版本冲突先重读再合并。
 
 | 工具 | 职责 | 核心特性 |
 | :--- | :--- | :--- |

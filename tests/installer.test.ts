@@ -210,6 +210,12 @@ describe("harness bundle generators, isolated install & doctor", () => {
     expect(agyPluginJson.displayName).toBe("WikiMem");
     expect(agyPluginJson.logo).toBe("assets/logo.svg");
     expect(fs.existsSync(path.join(agy.installedDir!, "assets", "logo.svg"))).toBe(true);
+    expect(agy.files).toContain("rules/AGENTS.md");
+    const rule = fs.readFileSync(path.join(agy.installedDir!, "rules", "AGENTS.md"), "utf8");
+    expect(rule.trim().split("\n")).toHaveLength(2);
+    expect(rule).toContain("WikiMem");
+    expect(rule).toContain("request or approval");
+    expect(fs.readFileSync(path.join(agy.bundleDir!, "rules", "AGENTS.md"), "utf8")).toBe(rule);
     const agyHooks = JSON.parse(
       fs.readFileSync(path.join(agy.installedDir!, "hooks.json"), "utf8"),
     );
@@ -526,6 +532,7 @@ exit 1
     expect(agyInstalledMcp.mcpServers["wiki-mem"].command).toContain("wiki-mem.exe");
     expect(agyInstalledMcp.mcpServers["wiki-mem"].command).not.toBe("/usr/bin/env");
     expect(agyInstalledMcp.mcpServers["wiki-mem"].args).toEqual(["mcp", "--source", "antigravity"]);
+    expect(fs.existsSync(path.join(distDir, "antigravity-win", "rules", "AGENTS.md"))).toBe(true);
 
     const agyPortableMcp = JSON.parse(
       fs.readFileSync(path.join(distDir, "antigravity-win", "mcp_config.json"), "utf8"),

@@ -150,6 +150,7 @@ export function runDoctor(options: {
       "plugin.json",
       "mcp_config.json",
       "hooks.json",
+      "rules/AGENTS.md",
       "assets/logo.svg",
       `bin/${binName}`,
       "skills/wiki-mem/SKILL.md",
@@ -166,7 +167,7 @@ export function runDoctor(options: {
       checks.push({
         component: "antigravity",
         status: "ok",
-        detail: `Installed at ${agyDir} (WikiMem manifest, logo, MCP, SessionStart hook, Skill)`,
+        detail: `Installed at ${agyDir} (WikiMem manifest, logo, MCP, SessionStart hook, Skill, discovery rule)`,
       });
     }
   }

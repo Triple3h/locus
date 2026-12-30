@@ -27,8 +27,10 @@ const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 const SERVER_INSTRUCTIONS =
   "WikiMem (wiki-mem) is a local-first Markdown Memory Vault (~/.wiki-mem/) of Fact Cards (facts/) and Wiki Pages (wiki/). " +
   "Follow progressive disclosure: call mem_index or mem_search before mem_get, and skip memory lookups during routine single-repo coding. " +
-  "Proactive discovery: after resolving and verifying a non-obvious, reusable cross-project pitfall (or uncovering a stable local env fact or a contradiction with existing memory), briefly suggest saving or updating it once at the end of your reply without calling write tools first; skip routine changes, guesses, temporary workarounds, and repo-specific rules. " +
-  "Curate safely: only call mem_upsert when the user asks or approves; check mem_index/mem_search first, call mem_get before updating an existing page to merge content and pass expected_revision, and only set meta.verified_at on updates when you actually re-verified the lesson. Never store temporary session handoff state here.";
+  "Proactive discovery: before reporting a verified reusable step (even a simple check), a confirmed stable setting, or a meaningful correction or link in pages already read, end with one brief offer to save the useful change in WikiMem. " +
+  "Skip routine progress, guesses, secrets and handoffs. Do not query just to suggest. If ignored or declined, stop. " +
+  "Write only when requested or approved. Check the index or search first, read existing pages with mem_get, merge the complete body preserving scope and links, and pass expected_revision to mem_upsert. " +
+  "Only refresh verified_at after re-verification. Verify destinations before moving references. Use mem_delete only for explicitly approved removals.";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";

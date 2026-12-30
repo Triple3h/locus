@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import { DISCOVERY_REMINDER } from "../discovery.js";
 import {
   binaryFilename,
   copyExecutable,
@@ -105,6 +106,7 @@ export function generateAntigravityBundle(
   writeJsonFile(path.join(targetDir, "plugin.json"), pluginJson);
   writeJsonFile(path.join(targetDir, "mcp_config.json"), mcpConfig);
   writeJsonFile(path.join(targetDir, "hooks.json"), hooksJson);
+  writeTextFile(path.join(targetDir, "rules", "AGENTS.md"), DISCOVERY_REMINDER + "\n");
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
   writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
@@ -113,6 +115,7 @@ export function generateAntigravityBundle(
     "plugin.json",
     "mcp_config.json",
     "hooks.json",
+    "rules/AGENTS.md",
     "assets/logo.svg",
     `bin/${binName}`,
     "skills/wiki-mem/SKILL.md",

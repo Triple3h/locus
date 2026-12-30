@@ -499,6 +499,9 @@ describe("MCP server protocol & 5-tool contract", () => {
     });
     const instructions = (initResp?.result as { instructions?: string }).instructions ?? "";
     expect(instructions).toContain("Proactive discovery");
+    expect(instructions).toContain("simple check");
+    expect(instructions).toContain("Do not query just to suggest");
+    expect(instructions).toContain("requested or approved");
     expect(instructions).toContain("expected_revision");
 
     const longBody = Array.from({ length: 12 }, (_, i) => `- Detail line ${i + 1}`).join("\n");

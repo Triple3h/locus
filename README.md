@@ -41,7 +41,8 @@
 | **多端共享** | 各端手动同步 | 单平台绑定 | **单二进制一份 Vault，跨端实时共享** |
 
 - **文本即真相（Plain Text as Truth）**：所有记忆以纯 Markdown 存于 `~/.wiki-mem/`，Obsidian / VS Code / Git 直接读写；SQLite FTS5 仅作随时可重建的派生缓存。
-- **静默待命，条件唤醒（Silent Until Needed）**：零 LLM Hook 支持 Depth-2 Monorepo 文件与依赖包匹配（`triggers.deps`）；`balanced` 模式仅附加 1 行极简主题意识，亦可切回 `strict` 模式彻底 0 Token 静默。
+- **按需召回**。Hook 只提示匹配的文件、依赖或报错，`balanced` 还可附一行主题。Codex、Qoder 在该模式下会收到一句主动发现提醒，即使记忆库为空。`strict` 关闭这两项额外提示。Antigravity 通过独立的插件规则提供提醒。
+- **主动维护**。第一次验证了可复用的检查步骤、确认稳定环境设置，或发现旧页有误或缺少必要关联时，Agent 可在汇报末尾提议一次。你同意后才查重、合并并写入。忽略建议不会留下草稿。详见[共用 Skill](shared/skills/wiki-mem/SKILL.md)。
 - **策展而非囤积（Curated, Not Hoarded）**：仅收录确定性 **Fact Cards** 与经验证的跨项目 **Wiki Pages**，通过 `expected_revision` 乐观锁、`verified_at` 过期追踪、软上限护栏与 30 天 `.trash/` 回收站防臃肿。
 
 ---

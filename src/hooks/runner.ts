@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { DISCOVERY_REMINDER } from "../discovery.js";
 import { loadConfig } from "../core/config.js";
 import {
   buildVaultTopicHint,
@@ -105,6 +106,9 @@ export function runHookLogic(
       });
       if (topicHint) {
         hints.push(topicHint);
+      }
+      if (input.harness === "codex" || input.harness === "qoder") {
+        hints.push(DISCOVERY_REMINDER.replace("\n", " "));
       }
     }
 

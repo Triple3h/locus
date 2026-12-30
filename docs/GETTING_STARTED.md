@@ -76,6 +76,14 @@ bun run build
 ./dist/wiki-mem doctor
 ```
 
+### 3.1 检查主动发现
+
+`doctor` 能确认注册和安装文件。要验证提醒实际生效，请在新会话里试一次已经核实的检查方法和一次普通文案修改。前者可在汇报末尾收到保存建议，后者应保持静默。测试时不要在提示里要求保存，避免把显式请求当成主动发现。
+
+- **Codex** 在交互式 CLI 输入 `/hooks`，核对 WikiMem 的 `SessionStart` 和 `PostToolUse` 命令指向已安装的二进制，按需审核并信任。新建或修改的 Hook 在获得信任前会被跳过。[Codex Hook 审核说明](https://developers.openai.com/codex/hooks/)
+- **Codex 和 Qoder** 在 `balanced` 模式下通过 `SessionStart` 提供发现提醒。空库也应收到一行说明。`strict` 下未命中时 Hook 返回 `{}`。
+- **Antigravity** 可用 `agy plugin list` 检查 WikiMem 插件是否已启用并包含一条规则。规则在插件内独立加载，空库时启动 Hook 返回 `{}` 属于正常行为。
+
 ---
 
 ## 4. 安全合并与备份保障

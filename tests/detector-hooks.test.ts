@@ -248,6 +248,41 @@ describe("detector & <20ms latency", () => {
 });
 
 describe("harness hook protocol adapters", () => {
+  for (const harness of ["codex", "qoder"] as const) {
+    test(`${harness} balanced startup suggests discovery once, even without pages, while strict stays quiet`, () => {
+      const root = makeTempDir();
+      const cwd = makeTempDir();
+      const engine = new WikiEngine(root);
+      engine.init();
+      const start = () => JSON.parse(handleHook(harness, "session-start", JSON.stringify({ cwd }), root));
+      const hint = start().hookSpecificOutput.additionalContext as string;
+      expect(hint.split("\n")).toHaveLength(1);
+      expect(hint).toContain("WikiMem");
+      expect(hint).toContain("request or approval");
+      expect(engine.list()).toHaveLength(0);
+      expect(JSON.parse(handleHook(harness, "post-tool-use", '{"error":"retry"}', root))).toEqual({});
+
+      engine.upsert({
+        path: "facts/maven.md",
+        title: "Maven",
+        summary: "Maven settings",
+        content: "private body",
+        meta: { triggers: { files: ["pom.xml"] } },
+      });
+      fs.writeFileSync(path.join(cwd, "pom.xml"), "<project/>");
+      const hit = start().hookSpecificOutput.additionalContext as string;
+      expect(hit.split(hint)).toHaveLength(2);
+      expect(hit).toContain("facts/maven.md");
+      expect(hit).not.toContain("private body");
+
+      fs.writeFileSync(path.join(root, "config.json"), '{"recallMode":"strict"}');
+      expect(start().hookSpecificOutput.additionalContext).toContain("facts/maven.md");
+      expect(start().hookSpecificOutput.additionalContext).not.toContain(hint);
+      fs.unlinkSync(path.join(cwd, "pom.xml"));
+      expect(start()).toEqual({});
+    });
+  }
+
   test("Antigravity SessionStart supports balanced topic hint, strict 0-token miss, and silent PostToolUse", () => {
     const root = makeTempDir();
     const wsJava = makeTempDir("ws-agy-java-");

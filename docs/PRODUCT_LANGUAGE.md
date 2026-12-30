@@ -18,8 +18,8 @@
   - **透明（Auditable）**：纯文本唯一真相源、可见目录、可追责日志、可一键体检。
 - **记忆三律（The Three Laws）**：
   1. **文本即真相（Plain Text as Truth）**：`~/.wiki-mem/` 是唯一真相源，SQLite FTS5 只是随时可重建的派生缓存。
-  2. **静默待命，条件唤醒（Silent Until Needed）**：无关仓库 0 Token 注入；仅命中项目特征或已知报错时输出 1 行指针。
-  3. **策展而非囤积（Curated, Not Hoarded）**：默认遗忘；仅记录确定性环境事实与经“2 次法则”验证的跨项目经验，配合软上限与失效条件定期体检。
+  2. **按需召回**。区分记忆内容和行为提醒，Hook 不注入正文。
+  3. **克制写入**。一次可靠验证即可提议。只在用户要求或同意后保存稳定事实和可复用的经验。
 
 ---
 
@@ -50,7 +50,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 存储根目录 | **Vault** | **记忆库（Vault）** | `~/.wiki-mem/` | 多端共享的本地纯 Markdown 根目录 |
 | 环境事实 | **Fact Card** | **环境事实卡** | `facts/*.md` | 100% 确定性的本地环境配置，带 `triggers` 条件路由 |
-| 跨项目经验 | **Wiki Page** | **经验页** | `wiki/*.md` | 满足“2 次法则”的跨项目暗坑，必带 `invalidate_when` 失效条件 |
+| 跨项目经验 | **Wiki Page** | **经验页** | `wiki/*.md` | 注明证据、适用范围和 `invalidate_when` 的可复用做法 |
 | 原始参考 | **Raw Source** | **原始素材** | `raw/` | 用户自行放置的只读原始资料，Agent 不可写 |
 | 目录与审计 | **Index & Log** | **轻量目录与审计日志** | `index.md` / `log.md` | 内核自动维护的目录表与只追加变更流水 |
 | 容量与体检 | **Guardrails & Lint** | **容量护栏与体检** | `lint` / `doctor` | 软上限（`20` 事实卡 / `60` 经验页 / `120` 行）、90 天陈旧检测与重复扫描 |
@@ -70,7 +70,7 @@
   - `SessionStart`（依赖命中）：`[wiki-mem] Match dep:<pkg> -> <path> ("<title>") — call mem_get if needed.`
   - `SessionStart`（`recallMode: "balanced"` 主题意识，仅 ~30–50 Token）：`[wiki-mem] Vault topics (call mem_search/mem_get only if relevant): <topic1>, <topic2>`
   - `PostToolUse`：`[wiki-mem] Error matched <path> ("<title>") — call mem_get for known fix.`
-  - 空库或 `recallMode: "strict"` 未命中：严格输出 `{}`（0 Token）。
+  - Codex 和 Qoder 在 `balanced` 模式下即使空库也有一行行为提醒。`strict` 未命中时 Hook 输出 `{}`。Antigravity 使用独立的插件规则。
 - **CLI 状态符号**：
   - `✓` 正常 / 已就绪
   - `!` 软护栏提醒 / 未安装（非致命）

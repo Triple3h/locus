@@ -138,11 +138,14 @@ dist/plugins/codex/
 
 Antigravity 原生支持完整插件包（`plugin.json` + `mcp_config.json` + `hooks.json` + `skills/`），部署在 `~/.gemini/config/plugins/wiki-mem/`，无需手改 `~/.gemini/config/config.json`。
 
+插件内的 `rules/AGENTS.md` 在空库时也提醒 Agent 留意已验证的可复用做法。该规则独立于 `recallMode`。Antigravity 的启动 Hook 只负责召回，避免重复提醒。Codex 和 Qoder 改由 `balanced` 模式的 `SessionStart` 提供同一条提醒。
+
 ### 插件目录结构
 ```text
 dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
 ├── plugin.json
 ├── mcp_config.json
+├── rules/AGENTS.md
 ├── hooks.json
 ├── bin/
 │   └── wiki-mem
