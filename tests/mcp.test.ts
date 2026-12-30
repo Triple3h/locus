@@ -7,7 +7,7 @@ import { WikiMcpServer } from "../src/mcp/server.js";
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-mcp-"): string {
+function makeTempDir(prefix = "locus-mcp-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
@@ -69,9 +69,9 @@ describe("MCP server protocol & 5-tool contract", () => {
         name: "mem_upsert",
         arguments: {
           path: "facts/maven.md",
-          title: "内网 Maven 配置",
-          summary: "Nexus 镜像地址与 settings-corp.xml",
-          content: "使用 `mvn -s ~/.m2/settings-corp.xml test`。",
+          title: "本地 Maven 配置",
+          summary: "自定义镜像地址与 settings.xml",
+          content: "使用 `mvn -s ~/.m2/settings.xml test`。",
           meta: {
             tags: ["maven", "java"],
             triggers: { files: ["pom.xml"], errorPatterns: ["Could not transfer artifact"] },
@@ -103,7 +103,7 @@ describe("MCP server protocol & 5-tool contract", () => {
       jsonrpc: "2.0",
       id: 5,
       method: "tools/call",
-      params: { name: "mem_search", arguments: { query: "内网 Maven" } },
+      params: { name: "mem_search", arguments: { query: "本地 Maven" } },
     });
     const searchPayload = JSON.parse(
       (searchResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
@@ -121,7 +121,7 @@ describe("MCP server protocol & 5-tool contract", () => {
     const getPayload = JSON.parse(
       (getResp?.result as { content: Array<{ text: string }> }).content[0]!.text,
     );
-    expect(getPayload.content).toContain("settings-corp.xml");
+    expect(getPayload.content).toContain("settings.xml");
 
     const badGet = server.handleMessage({
       jsonrpc: "2.0",
@@ -231,14 +231,14 @@ describe("MCP server protocol & 5-tool contract", () => {
     const resources = (resList?.result as { resources: Array<{ uri: string; mimeType: string }> })
       .resources;
     expect(resources).toHaveLength(1);
-    expect(resources[0]?.uri).toBe("ui://wiki-mem/vault.html");
+    expect(resources[0]?.uri).toBe("ui://locus/vault.html");
     expect(resources[0]?.mimeType).toBe("text/html;profile=mcp-app");
 
     const resRead = server.handleMessage({
       jsonrpc: "2.0",
       id: 3,
       method: "resources/read",
-      params: { uri: "ui://wiki-mem/vault.html" },
+      params: { uri: "ui://locus/vault.html" },
     });
     const htmlContent = (
       resRead?.result as { contents: Array<{ uri: string; mimeType: string; text: string }> }
@@ -254,7 +254,7 @@ describe("MCP server protocol & 5-tool contract", () => {
     ).tools;
     const vaultTool = tools.find((t) => t.name === "mem_vault");
     expect(vaultTool).toBeDefined();
-    expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://wiki-mem/vault.html" });
+    expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://locus/vault.html" });
     const agyMeta = vaultTool?._meta?.["com.google.antigravity/ui"] as {
       entrypoints: Array<{ type: string; title?: string }>;
     };
@@ -287,8 +287,8 @@ describe("MCP server protocol & 5-tool contract", () => {
         arguments: {
           path: "facts/docker.md",
           title: "Internal Docker Registry",
-          summary: "Corp mirror and buildx settings",
-          content: "Use `registry.corp.local`.",
+          summary: "Local mirror and buildx settings",
+          content: "Use `registry.local.example`.",
           meta: { tags: ["docker"], triggers: { files: ["Dockerfile"] } },
         },
       },
@@ -356,7 +356,7 @@ describe("MCP server protocol & 5-tool contract", () => {
       structuredContent: { title: string; body: string; reason?: string };
     }).structuredContent;
     expect(trashGetStructured.title).toBe("Internal Docker Registry");
-    expect(trashGetStructured.body).toContain("registry.corp.local");
+    expect(trashGetStructured.body).toContain("registry.local.example");
     expect(trashGetStructured.reason).toBe("cleanup test");
 
     const restoreResp = server.handleMessage({
@@ -466,7 +466,7 @@ describe("MCP server protocol & 5-tool contract", () => {
       expect(icon.src.startsWith("data:image/png;base64,")).toBe(true);
     }
     expect(vaultTool?._meta?.ui).toEqual({
-      resourceUri: "ui://wiki-mem/vault.html",
+      resourceUri: "ui://locus/vault.html",
       visibility: ["app"],
     });
     expect(vaultTool?._meta?.["qoder/ui"]).toEqual({
@@ -478,7 +478,7 @@ describe("MCP server protocol & 5-tool contract", () => {
       jsonrpc: "2.0",
       id: 3,
       method: "resources/read",
-      params: { uri: "ui://wiki-mem/vault.html" },
+      params: { uri: "ui://locus/vault.html" },
     });
     const content = (
       readResp?.result as {
@@ -630,9 +630,9 @@ describe("MCP server protocol & 5-tool contract", () => {
     const vaultTool = tools.find((t) => t.name === "mem_vault");
     expect(vaultTool).toBeDefined();
     expect(vaultTool?.icons?.map((i) => i.theme)).toEqual(["light", "dark"]);
-    expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://wiki-mem/vault.html" });
-    expect(vaultTool?._meta?.["ui/resourceUri"]).toBe("ui://wiki-mem/vault.html");
-    expect(vaultTool?._meta?.["openai/outputTemplate"]).toBe("ui://wiki-mem/vault.html");
+    expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://locus/vault.html" });
+    expect(vaultTool?._meta?.["ui/resourceUri"]).toBe("ui://locus/vault.html");
+    expect(vaultTool?._meta?.["openai/outputTemplate"]).toBe("ui://locus/vault.html");
     expect(vaultTool?._meta?.["openai/ui"]).toEqual({
       entrypoints: [{ type: "global" }],
     });
@@ -648,7 +648,7 @@ describe("MCP server protocol & 5-tool contract", () => {
       jsonrpc: "2.0",
       id: 3,
       method: "resources/read",
-      params: { uri: "ui://wiki-mem/vault.html" },
+      params: { uri: "ui://locus/vault.html" },
     });
     const html = (
       readResp?.result as {
@@ -710,7 +710,7 @@ describe("MCP server protocol & 5-tool contract", () => {
         arguments: {
           path: "wiki/current-grpc.md",
           title: "Current gRPC Timeout Note",
-          summary: "Configure keepalive_time_ms for corp proxy",
+          summary: "Configure keepalive_time_ms for local proxy",
           content: "Set keepalive_time_ms=30000 behind internal L4 proxy.",
           meta: {
             tags: ["grpc"],

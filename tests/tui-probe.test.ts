@@ -21,14 +21,14 @@ import {
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-tui-"): string {
+function makeTempDir(prefix = "locus-tui-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
 }
 
 function makeFakeBinary(dir: string): string {
-  const binPath = path.join(dir, "fake-wiki-mem");
+  const binPath = path.join(dir, "fake-locus");
   fs.writeFileSync(binPath, "#!/bin/sh\necho '{}'\n", "utf8");
   fs.chmodSync(binPath, 0o755);
   return binPath;
@@ -45,7 +45,7 @@ describe("4-state harness inspection & isolated TUI connect actions", () => {
   test("distinguishes not_detected, available, partial, and connected states across all 5 harnesses", () => {
     const root = makeTempDir();
     const homeDir = path.join(root, "home");
-    const wikiDir = path.join(homeDir, ".wiki-mem");
+    const wikiDir = path.join(homeDir, ".locus");
     const binPath = makeFakeBinary(root);
     const repoRoot = path.resolve(import.meta.dir, "..");
     fs.mkdirSync(homeDir, { recursive: true });
@@ -77,7 +77,7 @@ describe("4-state harness inspection & isolated TUI connect actions", () => {
     fs.mkdirSync(path.join(homeDir, ".codebuddy"), { recursive: true });
     fs.writeFileSync(
       path.join(homeDir, ".codebuddy", "mcp.json"),
-      JSON.stringify({ mcpServers: { "wiki-mem": { command: "wiki-mem" } } }),
+      JSON.stringify({ mcpServers: { locus: { command: "locus" } } }),
       "utf8",
     );
 
@@ -186,7 +186,7 @@ describe("live probe (Vault + MCP + Hook)", () => {
 
 describe("TUI helpers, recall toggle & non-TTY CLI guards", () => {
   test("handles CJK display width, padding, truncation, and key parsing", () => {
-    expect(displayWidth("WikiMem")).toBe(7);
+    expect(displayWidth("Locus")).toBe(5);
     expect(displayWidth("中文测试")).toBe(8);
     expect(displayWidth("\x1b[32m● 已接入\x1b[39m")).toBe(8);
     expect(displayWidth(padEndDisplay("中文", 8))).toBe(8);
@@ -220,7 +220,7 @@ describe("TUI helpers, recall toggle & non-TTY CLI guards", () => {
     expect(winFallback.args).toEqual(["/c", "start", "", "C:\\a.md"]);
   });
 
-  test("CLI never hangs in non-TTY: bare wiki-mem prints help and wiki-mem ui exits 1", () => {
+  test("CLI never hangs in non-TTY: bare locus prints help and locus ui exits 1", () => {
     const repoRoot = path.resolve(import.meta.dir, "..");
     const cliEntry = path.join(repoRoot, "src", "cli.ts");
 
@@ -230,7 +230,7 @@ describe("TUI helpers, recall toggle & non-TTY CLI guards", () => {
       timeout: 5000,
     });
     expect(bare.status).toBe(0);
-    expect(bare.stdout).toContain("wiki-mem [ui|tui|console]");
+    expect(bare.stdout).toContain("locus [ui|tui|console]");
 
     const explicitUi = spawnSync(process.execPath, ["run", cliEntry, "ui"], {
       cwd: repoRoot,

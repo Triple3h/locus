@@ -41,7 +41,7 @@ export interface DoctorReport {
   checks: DoctorCheck[];
 }
 
-const CODEX_HOOK_MARKER_RE = /wiki-mem(?:\.exe)?["']?\s+hook\s+--harness\s+codex/i;
+const CODEX_HOOK_MARKER_RE = /locus(?:\.exe)?["']?\s+hook\s+--harness\s+codex/i;
 
 function commandAvailable(
   bin: string,
@@ -103,7 +103,7 @@ function checkCodebuddyVariant(homeDir: string, variant: CodebuddyVariant): Doct
   const cfgDir = path.join(homeDir, dirName);
   const mcpPath = path.join(cfgDir, "mcp.json");
   const settingsPath = path.join(cfgDir, "settings.json");
-  const skillPath = path.join(cfgDir, "skills", "wiki-mem", "SKILL.md");
+  const skillPath = path.join(cfgDir, "skills", "locus", "SKILL.md");
 
   let hasMcp = false;
   if (fs.existsSync(mcpPath)) {
@@ -111,7 +111,7 @@ function checkCodebuddyVariant(homeDir: string, variant: CodebuddyVariant): Doct
       const parsed = JSON.parse(fs.readFileSync(mcpPath, "utf8")) as {
         mcpServers?: Record<string, unknown>;
       };
-      hasMcp = Boolean(parsed?.mcpServers && "wiki-mem" in parsed.mcpServers);
+      hasMcp = Boolean(parsed?.mcpServers && "locus" in parsed.mcpServers);
     } catch {
       hasMcp = false;
     }
@@ -124,14 +124,14 @@ function checkCodebuddyVariant(homeDir: string, variant: CodebuddyVariant): Doct
     return {
       component: variant,
       status: "ok",
-      detail: `Configured in ${cfgDir} (mcp.json, settings.json hooks, skills/wiki-mem/SKILL.md)`,
+      detail: `Configured in ${cfgDir} (mcp.json, settings.json hooks, skills/locus/SKILL.md)`,
     };
   }
   if (!hasMcp && !hasHooks && !hasSkill) {
     return {
       component: variant,
       status: "warn",
-      detail: `Not installed in ${cfgDir} (run 'wiki-mem install ${variant}')`,
+      detail: `Not installed in ${cfgDir} (run 'locus install ${variant}')`,
     };
   }
   return {
@@ -157,7 +157,7 @@ export function runDoctor(options: {
     checks.push({
       component: "store",
       status: "warn",
-      detail: `Wiki directory does not exist yet: ${options.rootDir} (run 'wiki-mem init')`,
+      detail: `Wiki directory does not exist yet: ${options.rootDir} (run 'locus init')`,
     });
   } else {
     const lint = runLint(options.rootDir);
@@ -171,12 +171,12 @@ export function runDoctor(options: {
   }
 
   // 2. Antigravity plugin
-  const agyDir = path.join(homeDir, ".gemini", "config", "plugins", "wiki-mem");
+  const agyDir = path.join(homeDir, ".gemini", "config", "plugins", "locus");
   if (!fs.existsSync(agyDir)) {
     checks.push({
       component: "antigravity",
       status: "warn",
-      detail: `Not installed at ${agyDir} (run 'wiki-mem install antigravity')`,
+      detail: `Not installed at ${agyDir} (run 'locus install antigravity')`,
     });
   } else {
     const required = [
@@ -186,7 +186,7 @@ export function runDoctor(options: {
       "rules/AGENTS.md",
       "assets/logo.svg",
       `bin/${binName}`,
-      "skills/wiki-mem/SKILL.md",
+      "skills/locus/SKILL.md",
     ];
     const missing = required.filter((f) => !fs.existsSync(path.join(agyDir, f)));
     const binOk = isExecutable(path.join(agyDir, "bin", binName), platform);
@@ -200,7 +200,7 @@ export function runDoctor(options: {
       checks.push({
         component: "antigravity",
         status: "ok",
-        detail: `Installed at ${agyDir} (WikiMem manifest, logo, MCP, SessionStart hook, Skill, discovery rule)`,
+        detail: `Installed at ${agyDir} (Locus manifest, logo, MCP, SessionStart hook, Skill, discovery rule)`,
       });
     }
   }
@@ -214,7 +214,7 @@ export function runDoctor(options: {
     if (fs.existsSync(regFile)) {
       try {
         const raw = fs.readFileSync(regFile, "utf8");
-        if (raw.includes("wiki-mem")) {
+        if (raw.includes("locus")) {
           qoderRegistered = true;
           break;
         }
@@ -239,26 +239,26 @@ export function runDoctor(options: {
     checks.push({
       component: "qoder",
       status: "warn",
-      detail: `Not installed in Qoder yet (CLI available=${hasQoderCli}; run 'wiki-mem install qoder')`,
+      detail: `Not installed in Qoder yet (CLI available=${hasQoderCli}; run 'locus install qoder')`,
     });
   }
 
   // 4. Codex hooks + native plugin (or legacy standalone skill + MCP)
   const codexDir = path.join(homeDir, ".codex");
   const codexHooksPath = path.join(codexDir, "hooks.json");
-  const codexSkillPath = path.join(codexDir, "skills", "wiki-mem", "SKILL.md");
+  const codexSkillPath = path.join(codexDir, "skills", "locus", "SKILL.md");
   const codexTomlPath = path.join(codexDir, "config.toml");
   const codexTomlRaw = fs.existsSync(codexTomlPath) ? fs.readFileSync(codexTomlPath, "utf8") : "";
 
   const hasCodexHooks = hooksJsonContainsMarker(codexHooksPath, CODEX_HOOK_MARKER_RE);
 
-  const codexPluginCacheDir = path.join(codexDir, "plugins", "cache", CODEX_MARKETPLACE_NAME, "wiki-mem");
+  const codexPluginCacheDir = path.join(codexDir, "plugins", "cache", CODEX_MARKETPLACE_NAME, "locus");
   const hasNativePluginConfig =
     codexTomlRaw.includes(`[plugins."${CODEX_PLUGIN_SELECTOR}"]`) &&
     fs.existsSync(codexPluginCacheDir);
 
   const hasCodexSkill = fs.existsSync(codexSkillPath);
-  const hasCodexMcp = /\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]/.test(codexTomlRaw);
+  const hasCodexMcp = /\[mcp_servers\.(?:locus|"locus")\]/.test(codexTomlRaw);
 
   if (hasCodexHooks && hasNativePluginConfig) {
     checks.push({
@@ -270,13 +270,13 @@ export function runDoctor(options: {
     checks.push({
       component: "codex",
       status: "ok",
-      detail: `Configured in ${codexDir} (hooks.json merged, skills/wiki-mem/SKILL.md, config.toml [mcp_servers.wiki_mem])`,
+      detail: `Configured in ${codexDir} (hooks.json merged, skills/locus/SKILL.md, config.toml [mcp_servers.locus])`,
     });
   } else if (!hasCodexHooks && !hasNativePluginConfig && !hasCodexSkill && !hasCodexMcp) {
     checks.push({
       component: "codex",
       status: "warn",
-      detail: `Not installed in ${codexDir} (run 'wiki-mem install codex')`,
+      detail: `Not installed in ${codexDir} (run 'locus install codex')`,
     });
   } else {
     checks.push({
@@ -309,7 +309,7 @@ function inspectCodebuddyVariant(
   const detected = fs.existsSync(cfgDir);
   const mcpPath = path.join(cfgDir, "mcp.json");
   const settingsPath = path.join(cfgDir, "settings.json");
-  const skillPath = path.join(cfgDir, "skills", "wiki-mem", "SKILL.md");
+  const skillPath = path.join(cfgDir, "skills", "locus", "SKILL.md");
 
   let hasMcp = false;
   if (fs.existsSync(mcpPath)) {
@@ -317,7 +317,7 @@ function inspectCodebuddyVariant(
       const parsed = JSON.parse(fs.readFileSync(mcpPath, "utf8")) as {
         mcpServers?: Record<string, unknown>;
       };
-      hasMcp = Boolean(parsed?.mcpServers && "wiki-mem" in parsed.mcpServers);
+      hasMcp = Boolean(parsed?.mcpServers && "locus" in parsed.mcpServers);
     } catch {
       hasMcp = false;
     }
@@ -336,7 +336,7 @@ function inspectCodebuddyVariant(
     detail = `配置不完整：mcp=${hasMcp ? "✓" : "×"} hooks=${hasHooks ? "✓" : "×"} skill=${hasSkill ? "✓" : "×"}`;
   } else if (detected) {
     state = "available";
-    detail = `检测到 ${cfgDir}，尚未接入 WikiMem`;
+    detail = `检测到 ${cfgDir}，尚未接入 Locus`;
   } else {
     state = "not_detected";
     detail = `未检测到 ${cfgDir}`;
@@ -372,11 +372,11 @@ export function inspectHarnesses(options: {
 
   // 1. Antigravity
   const geminiDir = path.join(homeDir, ".gemini");
-  const agyDir = path.join(geminiDir, "config", "plugins", "wiki-mem");
+  const agyDir = path.join(geminiDir, "config", "plugins", "locus");
   const agyDetected = fs.existsSync(geminiDir);
   const agyHasMcp = fs.existsSync(path.join(agyDir, "mcp_config.json"));
   const agyHasHooks = fs.existsSync(path.join(agyDir, "hooks.json"));
-  const agyHasSkill = fs.existsSync(path.join(agyDir, "skills", "wiki-mem", "SKILL.md"));
+  const agyHasSkill = fs.existsSync(path.join(agyDir, "skills", "locus", "SKILL.md"));
   const agyBinOk = isExecutable(path.join(agyDir, "bin", binName), platform);
   const agyRequired = [
     "plugin.json",
@@ -385,7 +385,7 @@ export function inspectHarnesses(options: {
     "rules/AGENTS.md",
     "assets/logo.svg",
     `bin/${binName}`,
-    "skills/wiki-mem/SKILL.md",
+    "skills/locus/SKILL.md",
   ];
   const agyMissing = agyRequired.filter((f) => !fs.existsSync(path.join(agyDir, f)));
 
@@ -399,7 +399,7 @@ export function inspectHarnesses(options: {
     agyDetail = `插件不完整：missing=[${agyMissing.join(", ")}] binExecutable=${agyBinOk}`;
   } else if (agyDetected) {
     agyState = "available";
-    agyDetail = `检测到 ${geminiDir}，尚未安装 WikiMem 插件`;
+    agyDetail = `检测到 ${geminiDir}，尚未安装 Locus 插件`;
   } else {
     agyState = "not_detected";
     agyDetail = `未检测到 ${geminiDir}`;
@@ -428,7 +428,7 @@ export function inspectHarnesses(options: {
   const hasCodexCli = commandAvailable(codexBin, ["--version"], platform);
   const codexDetected = fs.existsSync(codexDir) || hasCodexCli;
   const codexHooksPath = path.join(codexDir, "hooks.json");
-  const codexSkillPath = path.join(codexDir, "skills", "wiki-mem", "SKILL.md");
+  const codexSkillPath = path.join(codexDir, "skills", "locus", "SKILL.md");
   const codexTomlPath = path.join(codexDir, "config.toml");
   const codexTomlRaw = fs.existsSync(codexTomlPath) ? fs.readFileSync(codexTomlPath, "utf8") : "";
 
@@ -438,14 +438,14 @@ export function inspectHarnesses(options: {
     "plugins",
     "cache",
     CODEX_MARKETPLACE_NAME,
-    "wiki-mem",
+    "locus",
   );
   const hasNativePluginConfig =
     codexTomlRaw.includes(`[plugins."${CODEX_PLUGIN_SELECTOR}"]`) &&
     fs.existsSync(codexPluginCacheDir);
   const hasCodexSkill = hasNativePluginConfig || fs.existsSync(codexSkillPath);
   const hasCodexMcp =
-    hasNativePluginConfig || /\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]/.test(codexTomlRaw);
+    hasNativePluginConfig || /\[mcp_servers\.(?:locus|"locus")\]/.test(codexTomlRaw);
 
   let codexState: HarnessConnectionState;
   let codexDetail: string;
@@ -460,7 +460,7 @@ export function inspectHarnesses(options: {
     codexDetail = `配置不完整：hooks=${hasCodexHooks ? "✓" : "×"} mcp=${hasCodexMcp ? "✓" : "×"} skill=${hasCodexSkill ? "✓" : "×"}`;
   } else if (codexDetected) {
     codexState = "available";
-    codexDetail = `检测到 Codex（CLI=${hasCodexCli ? "✓" : "×"}），尚未接入 WikiMem`;
+    codexDetail = `检测到 Codex（CLI=${hasCodexCli ? "✓" : "×"}），尚未接入 Locus`;
   } else {
     codexState = "not_detected";
     codexDetail = `未检测到 ${codexDir} 或 codex CLI`;
@@ -491,7 +491,7 @@ export function inspectHarnesses(options: {
   for (const regFile of [qoderInstalledFile, qoderLegacyFile]) {
     if (fs.existsSync(regFile)) {
       try {
-        if (fs.readFileSync(regFile, "utf8").includes("wiki-mem")) {
+        if (fs.readFileSync(regFile, "utf8").includes("locus")) {
           qoderRegistered = true;
           break;
         }
@@ -512,7 +512,7 @@ export function inspectHarnesses(options: {
   } else if (qoderDetected) {
     qoderState = "available";
     qoderDetail = hasQoderCli
-      ? `检测到 Qoder CLI，尚未安装 WikiMem 插件`
+      ? `检测到 Qoder CLI，尚未安装 Locus 插件`
       : `检测到 ${qoderRootDir}，但未找到 qoder CLI`;
   } else {
     qoderState = "not_detected";
@@ -530,7 +530,7 @@ export function inspectHarnesses(options: {
     canAutoInstall: hasQoderCli,
     missingPrereq: hasQoderCli
       ? undefined
-      : "当前 PATH 未检测到 qoder CLI；请先安装 Qoder CLI，或使用 'wiki-mem install qoder --bundle-only' 导出插件包。",
+      : "当前 PATH 未检测到 qoder CLI；请先安装 Qoder CLI，或使用 'locus install qoder --bundle-only' 导出插件包。",
     components: {
       mcp: qoderRegistered,
       hooks: qoderRegistered,

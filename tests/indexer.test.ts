@@ -8,7 +8,7 @@ import { openSqlite } from "../src/core/sqlite.js";
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-index-"): string {
+function makeTempDir(prefix = "locus-index-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
@@ -29,9 +29,9 @@ describe("indexer, index.md, log.md & FTS5 search", () => {
 
     engine.upsert({
       path: "facts/maven.md",
-      title: "内网 Maven 源配置",
-      summary: "Nexus 私有镜像地址与 settings-corp.xml",
-      content: "使用 `mvn -s ~/.m2/settings-corp.xml test` 进行离线构建。",
+      title: "本地 Maven 源配置",
+      summary: "自定义镜像地址与 settings.xml",
+      content: "使用 `mvn -s ~/.m2/settings.xml test` 进行离线构建。",
       meta: {
         tags: ["maven", "java"],
         triggers: { files: ["pom.xml"] },
@@ -76,21 +76,21 @@ describe("indexer, index.md, log.md & FTS5 search", () => {
 
     engine.upsert({
       path: "facts/maven.md",
-      title: "内网 Maven 源配置",
-      summary: "使用内网 Nexus 私有镜像源加速构建",
-      content: "配置 ~/.m2/settings-corp.xml 指向 nexus.internal.example",
-      meta: { tags: ["maven", "java", "nexus"] },
+      title: "本地 Maven 源配置",
+      summary: "使用本地镜像源加速构建",
+      content: "配置 ~/.m2/settings.xml 指向 repo.maven.example.org",
+      meta: { tags: ["maven", "java", "mirror"] },
     });
     engine.upsert({
       path: "wiki/docker-proxy.md",
       title: "Docker 镜像拉取超时排查",
-      summary: "公司代理环境下需要配置 HTTP_PROXY",
+      summary: "代理环境下需要配置 HTTP_PROXY",
       content: "当 docker pull 出现 i/o timeout 时检查 daemon.json 代理配置。",
       meta: { tags: ["docker", "proxy"], invalidate_when: "迁移到直连网络后删除" },
     });
 
     // 2-char Chinese query
-    const cjk2 = engine.search("内网");
+    const cjk2 = engine.search("本地");
     expect(cjk2.length).toBe(1);
     expect(cjk2[0]?.path).toBe("facts/maven.md");
 
@@ -100,7 +100,7 @@ describe("indexer, index.md, log.md & FTS5 search", () => {
     expect(cjk3[0]?.path).toBe("facts/maven.md");
 
     // Mixed Chinese + English
-    const mixed = engine.search("内网 Maven");
+    const mixed = engine.search("本地 Maven");
     expect(mixed.length).toBe(1);
     expect(mixed[0]?.path).toBe("facts/maven.md");
 
@@ -121,9 +121,9 @@ describe("indexer, index.md, log.md & FTS5 search", () => {
 
     engine.upsert({
       path: "facts/npm.md",
-      title: "Internal npm Registry",
-      summary: "Verdaccio internal registry",
-      content: "Set registry=https://npm.internal.example/",
+      title: "Local npm Registry",
+      summary: "Verdaccio local registry",
+      content: "Set registry=https://registry.example.org/",
     });
 
     // Delete .cache/index.sqlite completely

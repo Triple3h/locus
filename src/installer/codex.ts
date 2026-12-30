@@ -16,8 +16,8 @@ import {
   writeTextFile,
 } from "./common.js";
 
-export const CODEX_MARKETPLACE_NAME = "wiki-mem-local";
-export const CODEX_PLUGIN_SELECTOR = `wiki-mem@${CODEX_MARKETPLACE_NAME}`;
+export const CODEX_MARKETPLACE_NAME = "locus-local";
+export const CODEX_PLUGIN_SELECTOR = `locus@${CODEX_MARKETPLACE_NAME}`;
 
 export interface CodexInstallOptions {
   binaryPath?: string;
@@ -70,17 +70,17 @@ interface CodexHooksDoc {
   [key: string]: unknown;
 }
 
-const WIKI_MEM_HOOK_MARKER_RE = /wiki-mem(?:\.exe)?["']?\s+hook\s+--harness\s+codex/i;
+const LOCUS_HOOK_MARKER_RE = /locus(?:\.exe)?["']?\s+hook\s+--harness\s+codex/i;
 
-function isWikiMemGroup(group: CodexHookGroup): boolean {
+function isLocusGroup(group: CodexHookGroup): boolean {
   if (!Array.isArray(group.hooks)) {
     return false;
   }
   return group.hooks.some(
     (h) =>
       typeof h?.command === "string" &&
-      (WIKI_MEM_HOOK_MARKER_RE.test(h.command) ||
-        (typeof h.statusMessage === "string" && h.statusMessage.startsWith("wiki-mem:"))),
+      (LOCUS_HOOK_MARKER_RE.test(h.command) ||
+        (typeof h.statusMessage === "string" && h.statusMessage.startsWith("locus:"))),
   );
 }
 
@@ -97,8 +97,8 @@ function buildCodexHookGroup(
         timeout: 3,
         statusMessage:
           event === "session-start"
-            ? "wiki-mem: checking workspace facts"
-            : "wiki-mem: checking error hints",
+            ? "locus: checking workspace facts"
+            : "locus: checking error hints",
       },
     ],
   };
@@ -129,11 +129,11 @@ export function mergeCodexHooksJson(
     const existingList = Array.isArray(doc.hooks![eventKey]) ? [...doc.hooks![eventKey]!] : [];
     const desired = buildCodexHookGroup(binaryPath, cliEvent, platform);
 
-    const existingIdx = existingList.findIndex(isWikiMemGroup);
+    const existingIdx = existingList.findIndex(isLocusGroup);
     if (existingIdx >= 0) {
-      // Replace existing wiki-mem entry in place, deduplicating any stray duplicates
-      const filtered = existingList.filter((g, idx) => idx === existingIdx || !isWikiMemGroup(g));
-      const newIdx = filtered.findIndex(isWikiMemGroup);
+      // Replace existing locus entry in place, deduplicating any stray duplicates
+      const filtered = existingList.filter((g, idx) => idx === existingIdx || !isLocusGroup(g));
+      const newIdx = filtered.findIndex(isLocusGroup);
       filtered[newIdx] = desired;
       doc.hooks![eventKey] = filtered;
     } else {
@@ -158,7 +158,7 @@ export function removeCodexHooksJson(existingRaw: string): { content: string; ch
   for (const key of ["SessionStart", "PostToolUse"] as const) {
     const arr = parsed.hooks[key];
     if (Array.isArray(arr)) {
-      parsed.hooks[key] = arr.filter((g) => !isWikiMemGroup(g));
+      parsed.hooks[key] = arr.filter((g) => !isLocusGroup(g));
     }
   }
   const nextContent = `${JSON.stringify(parsed, null, 2)}\n`;
@@ -174,7 +174,7 @@ export function mergeCodexMcpToml(
   binaryPath: string,
 ): { content: string; changed: boolean } {
   const blockLines = [
-    "[mcp_servers.wiki_mem]",
+    "[mcp_servers.locus]",
     `command = ${escapeTomlString(binaryPath)}`,
     'args = ["mcp", "--source", "codex"]',
     "startup_timeout_sec = 15",
@@ -183,7 +183,7 @@ export function mergeCodexMcpToml(
 
   const normalized = existingRaw.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
-  const headerRe = /^\s*\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]\s*$/;
+  const headerRe = /^\s*\[mcp_servers\.(?:locus|"locus")\]\s*$/;
   const anyTableRe = /^\s*\[[^\]]+\]\s*$/;
 
   const startIdx = lines.findIndex((line) => headerRe.test(line));
@@ -218,7 +218,7 @@ export function mergeCodexMcpToml(
 export function removeCodexMcpToml(existingRaw: string): { content: string; changed: boolean } {
   const normalized = existingRaw.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
-  const headerRe = /^\s*\[mcp_servers\.(?:wiki_mem|"wiki-mem")\]\s*$/;
+  const headerRe = /^\s*\[mcp_servers\.(?:locus|"locus")\]\s*$/;
   const anyTableRe = /^\s*\[[^\]]+\]\s*$/;
 
   const startIdx = lines.findIndex((line) => headerRe.test(line));
@@ -274,33 +274,33 @@ export function generateCodexBundle(
   const version = options.version ?? PLUGIN_VERSION;
   const platform = options.platform ?? process.platform;
   const binName = binaryFilename(platform);
-  const defaultMcpCommand = isWindowsPlatform(platform) ? ".\\bin\\wiki-mem.exe" : "./bin/wiki-mem";
+  const defaultMcpCommand = isWindowsPlatform(platform) ? ".\\bin\\locus.exe" : "./bin/locus";
   const mcpCommand = options.mcpCommandPath ?? defaultMcpCommand;
 
   const pluginJson = {
-    name: "wiki-mem",
+    name: "locus",
     version,
     description:
       "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
     author: {
-      name: "WikiMem",
+      name: "Locus",
     },
     skills: "./skills/",
     mcpServers: "./.mcp.json",
     interface: {
-      displayName: "WikiMem",
+      displayName: "Locus",
       shortDescription: "Local-first Markdown Fact Cards & curated Wiki Pages",
       longDescription:
         "The local-first, anti-bloat memory layer for coding agents — deterministic Fact Cards, curated cross-project Wiki Pages, interactive Vault UI, and <20ms hooks.",
-      developerName: "WikiMem",
+      developerName: "Locus",
       category: "Productivity",
       capabilities: ["Read", "Write"],
       defaultPrompt: [
-        "浏览我的 WikiMem 记忆库目录（Fact Cards 与 Wiki Pages）",
-        "打开 WikiMem Vault 面板查看或整理记忆",
-        "对 WikiMem 记忆库做一次体检（Lint），列出过期、超长或可合并的页面",
+        "浏览我的 Locus 记忆库目录（Fact Cards 与 Wiki Pages）",
+        "打开 Locus Vault 面板查看或整理记忆",
+        "对 Locus 记忆库做一次体检（Lint），列出过期、超长或可合并的页面",
       ],
-      brandColor: "#188038",
+      brandColor: "#D1431E",
       composerIcon: "./assets/logo.svg",
       logo: "./assets/logo.svg",
     },
@@ -308,7 +308,7 @@ export function generateCodexBundle(
 
   const mcpJson = {
     mcpServers: {
-      wiki_mem: {
+      locus: {
         command: mcpCommand,
         args: ["mcp", "--source", "codex"],
         startup_timeout_sec: 15,
@@ -320,14 +320,14 @@ export function generateCodexBundle(
   writeJsonFile(path.join(targetDir, ".mcp.json"), mcpJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
-  writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
+  writeTextFile(path.join(targetDir, "skills", "locus", "SKILL.md"), options.skillContent);
 
   return [
     ".codex-plugin/plugin.json",
     ".mcp.json",
     "assets/logo.svg",
     `bin/${binName}`,
-    "skills/wiki-mem/SKILL.md",
+    "skills/locus/SKILL.md",
   ];
 }
 
@@ -345,14 +345,14 @@ export function generateCodexMarketplace(
   const marketplaceJson = {
     name: CODEX_MARKETPLACE_NAME,
     interface: {
-      displayName: "WikiMem Local",
+      displayName: "Locus Local",
     },
     plugins: [
       {
-        name: "wiki-mem",
+        name: "locus",
         source: {
           source: "local",
-          path: "./plugins/wiki-mem",
+          path: "./plugins/locus",
         },
         policy: {
           installation: "AVAILABLE",
@@ -367,7 +367,7 @@ export function generateCodexMarketplace(
     path.join(marketplaceDir, ".agents", "plugins", "marketplace.json"),
     marketplaceJson,
   );
-  const pluginFiles = generateCodexBundle(path.join(marketplaceDir, "plugins", "wiki-mem"), {
+  const pluginFiles = generateCodexBundle(path.join(marketplaceDir, "plugins", "locus"), {
     binaryPath: options.binaryPath,
     mcpCommandPath: options.mcpCommandPath,
     skillContent: options.skillContent,
@@ -378,7 +378,7 @@ export function generateCodexMarketplace(
 
   return [
     ".agents/plugins/marketplace.json",
-    ...pluginFiles.map((f) => `plugins/wiki-mem/${f}`),
+    ...pluginFiles.map((f) => `plugins/locus/${f}`),
   ];
 }
 
@@ -435,7 +435,7 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
   const skillContent = resolveSkillContent(options.repoRoot);
   const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
-  const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
+  const wikiDir = options.wikiDir ?? path.join(homeDir, ".locus");
   const installedBinaryPath = isWindowsPlatform(platform)
     ? path.win32.join(wikiDir, "bin", binName)
     : path.join(wikiDir, "bin", binName);
@@ -459,7 +459,7 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     };
   }
 
-  // Copy stable binary into ~/.wiki-mem/bin/wiki-mem[.exe] for Codex hooks & plugin MCP
+  // Copy stable binary into ~/.locus/bin/locus[.exe] for Codex hooks & plugin MCP
   copyExecutable(binaryPath, copyTargetBinaryPath, platform);
 
   const codexDir = path.join(homeDir, ".codex");
@@ -474,7 +474,7 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     writeTextFile(hooksPath, hooksMerged.content);
   }
 
-  // Materialize stable local marketplace at ~/.wiki-mem/codex-marketplace/
+  // Materialize stable local marketplace at ~/.locus/codex-marketplace/
   const marketplaceDir = path.join(wikiDir, "codex-marketplace");
   generateCodexMarketplace(marketplaceDir, {
     binaryPath,
@@ -485,14 +485,14 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
   });
 
   const configTomlPath = path.join(codexDir, "config.toml");
-  const skillPath = path.join(codexDir, "skills", "wiki-mem", "SKILL.md");
+  const skillPath = path.join(codexDir, "skills", "locus", "SKILL.md");
 
   // Try official native Codex plugin registration via `codex plugin`
   const codexBin = options.codexBin ?? "codex";
   const nativeInstall = tryInstallNativeCodexPlugin(codexBin, marketplaceDir, homeDir, platform);
 
   if (nativeInstall.ok) {
-    // Clean up legacy standalone [mcp_servers.wiki_mem] and ~/.codex/skills/wiki-mem to avoid duplicates
+    // Clean up legacy standalone [mcp_servers.locus] and ~/.codex/skills/locus to avoid duplicates
     let configTomlChanged = false;
     let configTomlBackupPath: string | null = null;
     let removedStandaloneMcp = false;
@@ -508,7 +508,7 @@ export function installCodex(options: CodexInstallOptions = {}): CodexInstallRes
     }
 
     let removedStandaloneSkill = false;
-    const standaloneSkillDir = path.join(codexDir, "skills", "wiki-mem");
+    const standaloneSkillDir = path.join(codexDir, "skills", "locus");
     if (fs.existsSync(standaloneSkillDir)) {
       fs.rmSync(standaloneSkillDir, { recursive: true, force: true });
       removedStandaloneSkill = true;

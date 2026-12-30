@@ -879,21 +879,21 @@ export function pruneTrash(rootDir: string, retentionDays: number): number {
 const EXAMPLE_MAVEN_FACT = `---
 id: fact-maven
 kind: fact
-title: Internal Maven Repository & Build Config (Example)
-summary: Example template for internal Nexus mirror, settings.xml path, and offline build flags
+title: Local Maven & JDK Toolchain (Example)
+summary: Example template for custom JDK version, settings.xml path, and local build flags
 triggers:
   files: ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle"]
-  errorPatterns: ["Could not transfer artifact", "PKIX path building failed", "UnknownHostException.*maven"]
+  errorPatterns: ["Could not transfer artifact", "Unsupported class file major version"]
 updated_at: ${formatIsoDate()}
 ---
 
-# Internal Maven Repository & Build Config
+# Local Maven & JDK Toolchain
 
-Replace this example with your actual internal Maven configuration:
+Replace this example with your actual local Java / Maven configuration:
 
-- Nexus mirror: \`https://nexus.internal.example/repository/maven-public/\`
-- Settings file: \`~/.m2/settings-corp.xml\`
-- Common build command: \`mvn -s ~/.m2/settings-corp.xml test\`
+- JDK path: \`JAVA_HOME=/path/to/jdk-17\`
+- Settings file: \`~/.m2/settings.xml\`
+- Common build command: \`mvn -s ~/.m2/settings.xml test\`
 `;
 
 export function initStore(
@@ -920,7 +920,7 @@ export function initStore(
   if (!fs.existsSync(logPath)) {
     fs.writeFileSync(
       logPath,
-      "# wiki-mem Audit Log\n\nAppend-only mutation history.\n\n",
+      "# Locus Audit Log\n\nAppend-only mutation history.\n\n",
       "utf8",
     );
     created.push("log.md");

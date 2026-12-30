@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${WIKI_MEM_REPO:-Triple3h/wiki-mem}"
-VERSION="${WIKI_MEM_VERSION:-latest}"
-TARGET="${WIKI_MEM_TARGET:-all}"
+REPO="${LOCUS_REPO:-Triple3h/locus}"
+VERSION="${LOCUS_VERSION:-latest}"
+TARGET="${LOCUS_TARGET:-all}"
 LOCAL_BINARY=""
 
 usage() {
@@ -11,7 +11,7 @@ usage() {
 Usage: install.sh [options]
 
 Options:
-  --repo <owner/repo>     GitHub repository (default: Triple3h/wiki-mem)
+  --repo <owner/repo>     GitHub repository (default: Triple3h/locus)
   --version <tag|latest>  Release tag to install (default: latest)
   --target <targets>      Comma-separated harness targets (default: all)
                           Choices: all, antigravity, qoder, codex, codebuddy, workbuddy
@@ -55,13 +55,13 @@ ARCH="$(uname -m)"
 
 case "${OS}:${ARCH}" in
   darwin:arm64|darwin:aarch64)
-    ASSET="wiki-mem-darwin-arm64"
+    ASSET="locus-darwin-arm64"
     ;;
   darwin:x86_64)
-    ASSET="wiki-mem-darwin-x64"
+    ASSET="locus-darwin-x64"
     ;;
   linux:x86_64|linux:amd64)
-    ASSET="wiki-mem-linux-x64"
+    ASSET="locus-linux-x64"
     ;;
   *)
     echo "Unsupported platform: ${OS}/${ARCH}" >&2
@@ -69,12 +69,12 @@ case "${OS}:${ARCH}" in
     ;;
 esac
 
-WIKI_DIR="${WIKI_MEM_DIR:-$HOME/.wiki-mem}"
-BIN_DIR="${WIKI_DIR}/bin"
-DEST_BIN="${BIN_DIR}/wiki-mem"
+LOCUS_DIR="${LOCUS_DIR:-$HOME/.locus}"
+BIN_DIR="${LOCUS_DIR}/bin"
+DEST_BIN="${BIN_DIR}/locus"
 mkdir -p "$BIN_DIR"
 
-TMP_BIN="$(mktemp "${TMPDIR:-/tmp}/wiki-mem-download.XXXXXX")"
+TMP_BIN="$(mktemp "${TMPDIR:-/tmp}/locus-download.XXXXXX")"
 cleanup() {
   rm -f "$TMP_BIN"
 }
@@ -170,6 +170,6 @@ echo ""
 
 if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
   echo ""
-  echo "Tip: add WikiMem to your shell PATH:"
+  echo "Tip: add Locus to your shell PATH:"
   echo "  export PATH=\"${BIN_DIR}:\$PATH\""
 fi

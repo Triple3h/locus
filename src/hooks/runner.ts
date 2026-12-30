@@ -94,7 +94,7 @@ export function runHookLogic(
 
     const hints = matches.map((m) => {
       const target = m.matchedBy === "dep" ? `dep:${m.matchedValue}` : m.matchedValue;
-      return `[wiki-mem] Match ${target} -> ${m.path} ("${m.title}") — call mem_get if needed.`;
+      return `[locus] Match ${target} -> ${m.path} ("${m.title}") — call mem_get if needed.`;
     });
 
     const config = loadConfig(rootDir);
@@ -141,7 +141,7 @@ export function runHookLogic(
 
   const hints = freshMatches.map(
     (m) =>
-      `[wiki-mem] Error matched ${m.path} ("${m.title}") — call mem_get for known fix.`,
+      `[locus] Error matched ${m.path} ("${m.title}") — call mem_get for known fix.`,
   );
   return { hints };
 }

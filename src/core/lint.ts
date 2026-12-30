@@ -273,7 +273,7 @@ export function runLint(
         code: "INDEX_DRIFT",
         severity: "warn",
         path: "index.md",
-        message: "index.md is out of sync with facts/ and wiki/. Run 'wiki-mem lint --fix-index' or 'wiki-mem index --rebuild'.",
+        message: "index.md is out of sync with facts/ and wiki/. Run 'locus lint --fix-index' or 'locus index --rebuild'.",
       });
     }
   }

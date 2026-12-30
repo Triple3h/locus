@@ -19,7 +19,7 @@ import {
 } from "../installer/assets.generated.js";
 import { VAULT_UI_HTML } from "./ui-bundle.generated.js";
 
-export const VAULT_UI_URI = "ui://wiki-mem/vault.html";
+export const VAULT_UI_URI = "ui://locus/vault.html";
 export const VAULT_UI_MIME_TYPE = "text/html;profile=mcp-app";
 
 export interface McpToolResultWithStructured {
@@ -29,17 +29,15 @@ export interface McpToolResultWithStructured {
 }
 
 const VAULT_ICON_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none">
-  <rect x="11" y="7" width="21" height="23" rx="4" stroke="#444746" stroke-width="2.2" fill="none"/>
-  <rect x="7" y="11" width="21" height="23" rx="4" fill="#FFFFFF" stroke="#1F1F1F" stroke-width="2.2"/>
-  <path d="M12 18h10M12 23h11M12 28h7" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="28" cy="12" r="4.5" fill="#188038" stroke="#FFFFFF" stroke-width="1.8"/>
+  <rect x="3" y="3" width="34" height="34" rx="4" stroke="#141413" stroke-opacity="0.24" stroke-width="1.8"/>
+  <path d="M12.5 10V28.5H30" stroke="#141413" stroke-width="3.6" stroke-linecap="square" stroke-linejoin="miter"/>
+  <rect x="21.5" y="10.5" width="8.5" height="8.5" rx="1.2" fill="#D1431E"/>
 </svg>`;
 
 const VAULT_ICON_DARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none">
-  <rect x="11" y="7" width="21" height="23" rx="4" stroke="#9AA0A6" stroke-width="2.2" fill="none"/>
-  <rect x="7" y="11" width="21" height="23" rx="4" fill="#1E1F20" stroke="#E3E3E3" stroke-width="2.2"/>
-  <path d="M12 18h10M12 23h11M12 28h7" stroke="#E3E3E3" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="28" cy="12" r="4.5" fill="#81C995" stroke="#1E1F20" stroke-width="1.8"/>
+  <rect x="3" y="3" width="34" height="34" rx="4" stroke="#F2EFE7" stroke-opacity="0.26" stroke-width="1.8"/>
+  <path d="M12.5 10V28.5H30" stroke="#F2EFE7" stroke-width="3.6" stroke-linecap="square" stroke-linejoin="miter"/>
+  <rect x="21.5" y="10.5" width="8.5" height="8.5" rx="1.2" fill="#E85D38"/>
 </svg>`;
 
 function svgDataUrl(svg: string): string {
@@ -69,7 +67,7 @@ export const QODER_VAULT_TOOL_ICONS = [
 export const MCP_UI_RESOURCES = [
   {
     uri: VAULT_UI_URI,
-    name: "WikiMem Vault",
+    name: "Locus Vault",
     description:
       "Local-first Markdown Memory Vault browser, editor, Lint console, and audit log viewer.",
     mimeType: VAULT_UI_MIME_TYPE,
@@ -182,9 +180,9 @@ export function getUiToolsForSource(source: string): ReadonlyArray<Record<string
 export const MCP_UI_TOOLS = [
   {
     name: "mem_vault",
-    title: "WikiMem",
+    title: "Locus",
     description:
-      "Open the interactive WikiMem Vault UI to browse, search, edit, and lint Fact Cards and Wiki Pages.",
+      "Open the interactive Locus Vault UI to browse, search, edit, and lint Fact Cards and Wiki Pages.",
     inputSchema: {
       type: "object",
       properties: {
@@ -220,15 +218,15 @@ export const MCP_UI_TOOLS = [
       },
       "com.google.antigravity/ui": {
         entrypoints: [
-          { type: "global", title: "WikiMem" },
-          { type: "aux_pane", title: "WikiMem", hideFloatingComposer: true },
+          { type: "global", title: "Locus" },
+          { type: "aux_pane", title: "Locus", hideFloatingComposer: true },
         ],
       },
     },
   },
   {
     name: "ui_vault_snapshot",
-    title: "Refresh WikiMem Vault Snapshot",
+    title: "Refresh Locus Vault Snapshot",
     description: "App-only tool: fetch full Vault metadata, capacity, Lint report, and recent audit log.",
     inputSchema: {
       type: "object",
@@ -513,7 +511,7 @@ export function isUiToolName(name: string): boolean {
 }
 
 export function loadVaultUiHtml(): string {
-  const overridePath = process.env.WIKI_MEM_APP_HTML?.trim();
+  const overridePath = process.env.LOCUS_APP_HTML?.trim();
   if (overridePath && fs.existsSync(overridePath)) {
     return fs.readFileSync(overridePath, "utf8");
   }
@@ -744,7 +742,7 @@ export function callUiTool(
           tab,
         });
         const counts = snapshot.counts as { facts: number; wiki: number; raw: number };
-        const summary = `Opened WikiMem Vault (${engine.rootDir}): ${counts.facts} Fact Cards, ${counts.wiki} Wiki Pages, ${counts.raw} Raw Sources.`;
+        const summary = `Opened Locus Vault (${engine.rootDir}): ${counts.facts} Fact Cards, ${counts.wiki} Wiki Pages, ${counts.raw} Raw Sources.`;
         return okStructured(summary, snapshot);
       }
 

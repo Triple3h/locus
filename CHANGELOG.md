@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范与 [语义化版本（SemVer）](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Changed
+- **品牌升级为 Locus 与 Swiss Archival 设计语言**：项目更名为 **Locus**（CLI `locus`、默认记忆库 `~/.locus/`、环境变量 `LOCUS_DIR` / `LOCUS_SOURCE`、MCP UI `ui://locus/vault.html`、Hook 前缀 `[locus]`）；全端视觉升级为 **Swiss Archival（暖纸 × 炭墨 × 朱砂信号色 × 1px 精密边框）**，同步重绘几何 `L` 坐标 Logo、Qoder 双色图标、架构图、Vault Web UI 与终端 TUI。
+
+### Added
+- **交互式终端控制台（TUI）**：TTY 下直接运行 `locus`（或 `locus ui|tui|console`）进入交互式控制台（非 TTY 下安全退出不挂起）。
+- **4 态宿主检测与 Live Probe**：新增 `inspectHarnesses`（`not_detected` / `available` / `partial` / `connected`）覆盖五端状态检测，并新增 `runLiveProbe` 实测 Vault & FTS5、MCP 握手与 `SessionStart` Hook 往返。
+- **`post-tool-use-failure` Hook 事件**：CLI `locus hook --event` 与 Hook 内核新增 `post-tool-use-failure`，与 `post-tool-use` 共享错误匹配及会话级去重。
+
+### Fixed
+- **Qoder 失败命令触发与工作区识别**：插件 `hooks/hooks.json` 新增注册 `PostToolUseFailure` 并严格返回 `hookEventName: "PostToolUseFailure"`，修复非零退出命令不触发错误提示的问题；`SessionStart` 兼容 `workspace_dirs`，`PostToolUse` 兼容错误态字符串 `tool_response`。
+- **Codex `0.180.0` `PostToolUse` 与工作区识别**：兼容 `workspace_cwd` / `workspace_roots`、`code_mode` `exec` 包装输出，以及已知 shell 工具（`Bash`/`shell` 等）在无显式成功标志（`exit_code: 0` / `is_error: false` / `status: "success"`）时的裸字符串 `tool_response`。
+- **Antigravity Hook 静默边界**：非 `session-start` 事件（含新增 `post-tool-use-failure`）统一保持静默返回 `{}`。
+- **MCP stdio `EPIPE` 退出保护**：`startStdio()` 监听 `process.stdout` 的 `EPIPE` 错误并优雅退出，避免宿主提前关闭管道时输出未捕获异常堆栈。
+
 ## [0.2.1] - 2026-12-30
 
 ### Added

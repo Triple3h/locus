@@ -48,16 +48,16 @@ export function generateAntigravityBundle(
 
   // Strictly whitelisted top-level fields per Antigravity plugin.json schema
   const pluginJson = {
-    name: "wiki-mem",
-    displayName: "WikiMem",
+    name: "locus",
+    displayName: "Locus",
     version,
     logo: "assets/logo.svg",
     description:
       "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
     suggestedPrompts: [
-      "浏览我的 WikiMem 记忆库目录（Fact Cards 与 Wiki Pages）",
+      "浏览我的 Locus 记忆库目录（Fact Cards 与 Wiki Pages）",
       "把刚才排查出的环境配置或跨项目暗坑整理成一张 Fact Card 或 Wiki Page",
-      "对 WikiMem 记忆库做一次体检（Lint），列出过期、超长或可合并的页面",
+      "对 Locus 记忆库做一次体检（Lint），列出过期、超长或可合并的页面",
     ],
   };
 
@@ -73,26 +73,26 @@ export function generateAntigravityBundle(
         }
       : {
           command: "cmd.exe",
-          args: ["/c", "${PLUGIN_ROOT}\\bin\\wiki-mem.exe", "mcp", "--source", "antigravity"],
+          args: ["/c", "${PLUGIN_ROOT}\\bin\\locus.exe", "mcp", "--source", "antigravity"],
         }
     : {
         command: "/usr/bin/env",
-        args: ["${PLUGIN_ROOT}/bin/wiki-mem", "mcp", "--source", "antigravity"],
+        args: ["${PLUGIN_ROOT}/bin/locus", "mcp", "--source", "antigravity"],
       };
 
   const mcpConfig = {
     mcpServers: {
-      "wiki-mem": mcpServerEntry,
+      locus: mcpServerEntry,
     },
   };
 
   // Phase 1 Antigravity: only SessionStart (PostToolUse only supports overwriteResult)
   const hookCommand = win
-    ? ".\\bin\\wiki-mem.exe hook --harness antigravity --event session-start"
-    : "./bin/wiki-mem hook --harness antigravity --event session-start";
+    ? ".\\bin\\locus.exe hook --harness antigravity --event session-start"
+    : "./bin/locus hook --harness antigravity --event session-start";
 
   const hooksJson = {
-    "wiki-mem-facts": {
+    "locus-facts": {
       SessionStart: [
         {
           type: "command",
@@ -109,7 +109,7 @@ export function generateAntigravityBundle(
   writeTextFile(path.join(targetDir, "rules", "AGENTS.md"), DISCOVERY_REMINDER + "\n");
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
-  writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
+  writeTextFile(path.join(targetDir, "skills", "locus", "SKILL.md"), options.skillContent);
 
   return [
     "plugin.json",
@@ -118,7 +118,7 @@ export function generateAntigravityBundle(
     "rules/AGENTS.md",
     "assets/logo.svg",
     `bin/${binName}`,
-    "skills/wiki-mem/SKILL.md",
+    "skills/locus/SKILL.md",
   ];
 }
 
@@ -145,7 +145,7 @@ export function installAntigravity(
   let installedDir: string | undefined;
   if (!options.bundleOnly) {
     installedDir =
-      options.targetPluginDir ?? path.join(homeDir, ".gemini", "config", "plugins", "wiki-mem");
+      options.targetPluginDir ?? path.join(homeDir, ".gemini", "config", "plugins", "locus");
     const mcpCommandPath = isWindowsPlatform(platform)
       ? path.win32.join(installedDir, "bin", binName)
       : undefined;

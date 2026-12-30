@@ -121,14 +121,14 @@ export function evaluateUpsertGuardrails(
   if (doc.kind === "fact" && factCount > config.maxFacts) {
     warnings.push({
       code: "MAX_FACTS_EXCEEDED",
-      message: `facts/ count (${factCount}) exceeds soft limit (${config.maxFacts}). Consider merging overlapping environment facts or running 'wiki-mem lint'.`,
+      message: `facts/ count (${factCount}) exceeds soft limit (${config.maxFacts}). Consider merging overlapping environment facts or running 'locus lint'.`,
     });
   }
 
   if (doc.kind === "wiki" && wikiCount > config.maxWiki) {
     warnings.push({
       code: "MAX_WIKI_EXCEEDED",
-      message: `wiki/ count (${wikiCount}) exceeds soft limit (${config.maxWiki}). Prefer merging into existing pages or pruning stale entries via 'wiki-mem lint'.`,
+      message: `wiki/ count (${wikiCount}) exceeds soft limit (${config.maxWiki}). Prefer merging into existing pages or pruning stale entries via 'locus lint'.`,
     });
   }
 

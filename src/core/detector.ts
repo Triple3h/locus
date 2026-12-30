@@ -756,7 +756,7 @@ export function buildVaultTopicHint(
     return a.path.localeCompare(b.path);
   });
 
-  const prefix = "[wiki-mem] Vault topics (call mem_search/mem_get only if relevant): ";
+  const prefix = "[locus] Vault topics (call mem_search/mem_get only if relevant): ";
   const budget = Math.max(30, maxChars - prefix.length);
 
   const labels: string[] = [];

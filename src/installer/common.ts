@@ -13,7 +13,7 @@ export function isWindowsPlatform(platform: NodeJS.Platform = process.platform):
 }
 
 export function binaryFilename(platform: NodeJS.Platform = process.platform): string {
-  return isWindowsPlatform(platform) ? "wiki-mem.exe" : "wiki-mem";
+  return isWindowsPlatform(platform) ? "locus.exe" : "locus";
 }
 
 export function quoteCommandArg(arg: string, platform: NodeJS.Platform = process.platform): string {
@@ -46,9 +46,9 @@ export function resolveLogoSvg(repoRoot?: string): string {
 export function resolveSkillContent(repoRoot?: string): string {
   const candidates: string[] = [];
   if (repoRoot) {
-    candidates.push(path.join(repoRoot, "shared", "skills", "wiki-mem", "SKILL.md"));
+    candidates.push(path.join(repoRoot, "shared", "skills", "locus", "SKILL.md"));
   }
-  candidates.push(path.resolve(process.cwd(), "shared", "skills", "wiki-mem", "SKILL.md"));
+  candidates.push(path.resolve(process.cwd(), "shared", "skills", "locus", "SKILL.md"));
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       return fs.readFileSync(candidate, "utf8");
@@ -71,7 +71,7 @@ export function resolveBinaryPath(
   }
 
   const preferredName = binaryFilename(platform);
-  const altName = preferredName === "wiki-mem.exe" ? "wiki-mem" : "wiki-mem.exe";
+  const altName = preferredName === "locus.exe" ? "locus" : "locus.exe";
 
   const candidates: string[] = [];
   if (repoRoot) {
@@ -81,10 +81,10 @@ export function resolveBinaryPath(
   candidates.push(path.resolve(process.cwd(), "dist", preferredName));
   candidates.push(path.resolve(process.cwd(), "dist", altName));
 
-  // If invoked via compiled standalone binary (e.g. wiki-mem, wiki-mem.exe, wiki-mem-windows-x64.exe),
+  // If invoked via compiled standalone binary (e.g. locus, locus.exe, locus-windows-x64.exe),
   // process.execPath itself is the binary to install.
   const execBase = path.basename(process.execPath).toLowerCase();
-  if (/^wiki-mem(?:[-._].+)?(?:\.exe)?$/i.test(execBase)) {
+  if (/^locus(?:[-._].+)?(?:\.exe)?$/i.test(execBase)) {
     candidates.push(process.execPath);
   }
 
@@ -143,7 +143,7 @@ export function createTimestampedBackup(filePath: string): string | null {
     String(now.getMinutes()).padStart(2, "0"),
     String(now.getSeconds()).padStart(2, "0"),
   ].join("");
-  const backupPath = `${filePath}.bak-wiki-mem-${stamp}`;
+  const backupPath = `${filePath}.bak-locus-${stamp}`;
   fs.copyFileSync(filePath, backupPath);
   return backupPath;
 }

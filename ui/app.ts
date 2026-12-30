@@ -217,7 +217,7 @@ const state: AppState = {
 const PASSTHROUGH_SCHEMA: StandardSchemaV1<unknown, Record<string, unknown>> = {
   "~standard": {
     version: 1,
-    vendor: "wiki-mem",
+    vendor: "locus",
     validate(value: unknown) {
       return { value: (value && typeof value === "object" ? value : {}) as Record<string, unknown> };
     },
@@ -251,51 +251,50 @@ const ICONS = {
 };
 
 const LOGO_SVG = `<svg class="g-brand-mark" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <rect x="12" y="12" width="104" height="104" rx="26" fill="#0F172A"/>
-  <rect x="37" y="28" width="58" height="62" rx="10" fill="#1E293B" stroke="#475569" stroke-width="2"/>
-  <rect x="31" y="38" width="58" height="62" rx="10" fill="#F8FAFC"/>
-  <rect x="42" y="51" width="24" height="5" rx="2.5" fill="#0F172A"/>
-  <rect x="42" y="62" width="36" height="4" rx="2" fill="#94A3B8"/>
-  <rect x="42" y="71" width="32" height="4" rx="2" fill="#94A3B8"/>
-  <rect x="42" y="80" width="20" height="4" rx="2" fill="#CBD5E1"/>
-  <circle cx="84" cy="44" r="11" fill="#10B981" stroke="#0F172A" stroke-width="3.5"/>
+  <rect x="12" y="12" width="104" height="104" rx="16" fill="#141413"/>
+  <rect x="13" y="13" width="102" height="102" rx="15" stroke="#33312C" stroke-width="2"/>
+  <rect x="24" y="24" width="80" height="80" rx="6" stroke="#F2EFE7" stroke-opacity="0.16" stroke-width="1.5"/>
+  <path d="M42 36V86H90" stroke="#FAF9F5" stroke-width="11" stroke-linecap="square" stroke-linejoin="miter"/>
+  <rect x="66" y="36" width="24" height="24" rx="3" fill="#D1431E"/>
 </svg>`;
 
 const EMPTY_ART_SVG = `<svg class="g-empty-art" viewBox="0 0 160 112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <rect x="20" y="18" width="76" height="82" rx="14" fill="var(--g-surface-container-high)"/>
-  <rect x="40" y="10" width="84" height="86" rx="14" fill="var(--g-surface)" stroke="var(--g-outline)" stroke-width="1.5"/>
-  <rect x="54" y="28" width="34" height="7" rx="3.5" fill="var(--g-blue)"/>
-  <rect x="54" y="44" width="56" height="5" rx="2.5" fill="var(--g-outline)"/>
-  <rect x="54" y="56" width="48" height="5" rx="2.5" fill="var(--g-outline)"/>
-  <rect x="54" y="68" width="32" height="5" rx="2.5" fill="var(--g-outline-subtle)"/>
-  <circle cx="122" cy="24" r="16" fill="var(--g-green-soft)" stroke="var(--g-surface)" stroke-width="3"/>
-  <path d="M116 24.5 120.2 28.5 128.5 20" stroke="var(--g-green-dot)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="20" y="18" width="80" height="82" rx="3" fill="var(--g-surface-container)" stroke="var(--g-outline)" stroke-width="1"/>
+  <rect x="38" y="10" width="86" height="86" rx="3" fill="var(--g-surface)" stroke="var(--g-ink)" stroke-width="1.25"/>
+  <rect x="52" y="24" width="24" height="4" rx="1" fill="var(--g-blue)"/>
+  <line x1="52" y1="38" x2="108" y2="38" stroke="var(--g-outline)" stroke-width="1"/>
+  <rect x="52" y="48" width="52" height="4" rx="1" fill="var(--g-ink)" fill-opacity="0.72"/>
+  <rect x="52" y="60" width="42" height="3.5" rx="1" fill="var(--g-ink-muted)" fill-opacity="0.55"/>
+  <rect x="52" y="72" width="28" height="3.5" rx="1" fill="var(--g-outline)"/>
+  <rect x="112" y="18" width="26" height="26" rx="3" fill="var(--g-ink)"/>
+  <path d="M120 25V37H131" stroke="var(--g-surface)" stroke-width="2.4" stroke-linecap="square"/>
+  <rect x="125.5" y="25" width="5.5" height="5.5" rx="0.8" fill="var(--g-blue)"/>
 </svg>`;
 
 const STARTER_TEMPLATES: Record<string, Omit<EditorDraft, "mode">> = {
   maven: {
     kind: "fact",
-    slug: "maven",
-    title: "内网 Maven 与私服镜像配置",
-    summary: "公司 Nexus 镜像地址、settings.xml 路径与常用构建参数",
-    tags: "maven, java, nexus",
+    slug: "java-maven",
+    title: "多版本 JDK 与 Maven 构建配置",
+    summary: "本地 JAVA_HOME 路径、自定义 settings.xml 与常用构建命令",
+    tags: "maven, java, jdk",
     triggerFiles: "pom.xml, build.gradle, build.gradle.kts",
     triggerDeps: "",
-    triggerErrors: "Could not transfer artifact, PKIX path building failed",
+    triggerErrors: "Could not transfer artifact, Unsupported class file major version",
     invalidateWhen: "",
-    body: "## 镜像与配置\n\n- Settings 文件：`~/.m2/settings-corp.xml`\n- Nexus 地址：`https://nexus.internal.example/repository/maven-public/`\n\n## 常用命令\n\n```bash\nmvn -s ~/.m2/settings-corp.xml test\n```",
+    body: "## 工具链与配置\n\n- JDK 路径：`JAVA_HOME=$(/usr/libexec/java_home -v 17)`\n- Settings 文件：`~/.m2/settings.xml`\n\n## 常用命令\n\n```bash\nmvn -s ~/.m2/settings.xml test\n```",
   },
   npm: {
     kind: "fact",
-    slug: "npm-registry",
-    title: "内网 npm / Bun 源与私有包鉴权",
-    summary: "公司私有 scope registry、镜像切换与证书环境变量",
-    tags: "npm, bun, frontend",
+    slug: "node-toolchain",
+    title: "Node / Bun 运行时与包管理配置",
+    summary: "本地镜像源、内存上限与全局包管理环境变量",
+    tags: "node, bun, frontend",
     triggerFiles: "package.json, pnpm-lock.yaml, bun.lock",
     triggerDeps: "",
-    triggerErrors: "E401, UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    triggerErrors: "JavaScript heap out of memory, ETIMEDOUT",
     invalidateWhen: "",
-    body: "## Registry 配置\n\n- 私有 Scope：`@corp:registry=https://npm.internal.example/`\n- 证书配置：`NODE_EXTRA_CA_CERTS=~/.certs/corp-root.pem`\n\n## 排障建议\n\n- 优先检查 `~/.npmrc` 是否包含最新 token。",
+    body: "## 运行时配置\n\n- 内存上限：`NODE_OPTIONS=--max-old-space-size=4096`\n- Registry 配置：`npm_config_registry=https://registry.npmjs.org/`\n\n## 排障建议\n\n- 优先核对 `~/.npmrc` 与当前项目 `.nvmrc` / `package.json` 引擎版本。",
   },
   wiki: {
     kind: "wiki",
@@ -311,7 +310,7 @@ const STARTER_TEMPLATES: Record<string, Omit<EditorDraft, "mode">> = {
   },
 };
 
-const app = new App({ name: "WikiMem Vault", version: "0.2.1" }, {});
+const app = new App({ name: "Locus Vault", version: "0.2.1" }, {});
 const root = document.getElementById("app") as HTMLElement;
 let searchDebounce: number | undefined;
 let toastTimer: number | undefined;
@@ -872,7 +871,7 @@ async function saveEditor(): Promise<void> {
 async function confirmSoftDelete(): Promise<void> {
   const doc = state.selectedDoc;
   if (!doc || doc.type === "raw") return;
-  const reason = state.deleteReason.trim() || "retired via WikiMem UI";
+  const reason = state.deleteReason.trim() || "retired via Locus UI";
   state.busy = true;
   render();
   try {
@@ -1049,10 +1048,10 @@ async function attachDocToConversation(doc: DocDetail): Promise<void> {
       content: [
         {
           type: "text",
-          text: `# WikiMem: ${doc.title} (${doc.path})\n\n${doc.raw}`,
+          text: `# Locus: ${doc.title} (${doc.path})\n\n${doc.raw}`,
           _meta: {
             "com.google.antigravity/ui": {
-              label: `WikiMem: ${doc.title}`,
+              label: `Locus: ${doc.title}`,
               description: doc.summary || doc.path,
             },
           },
@@ -1105,7 +1104,7 @@ function renderHeader(): string {
     <header class="g-header">
       <div class="g-brand">
         ${LOGO_SVG}
-        <h1 class="g-brand-name">WikiMem</h1>
+        <h1 class="g-brand-name">Locus</h1>
       </div>
 
       <div class="g-search">
@@ -1403,14 +1402,14 @@ function renderEmptyCanvas(): string {
         ${EMPTY_ART_SVG}
         <h2 class="g-empty-title">本地 Markdown 记忆库已就绪</h2>
         <p class="g-empty-sub">
-          所有条目以纯文本保存在 <span class="mono">~/.wiki-mem/</span>，在 Antigravity、Qoder 与 Codex 之间实时共享。只记录高信噪比的环境事实与跨项目经验。
+          所有条目以纯文本保存在 <span class="mono">~/.locus/</span>，在 Antigravity、Qoder 与 Codex 之间实时共享。只记录高信噪比的环境事实与跨项目经验。
         </p>
 
         <div class="g-action-cards">
           <button type="button" class="g-action-card" data-action="new-fact">
             <div class="g-action-card-icon fact">${ICONS.fact}</div>
             <h3>创建环境事实卡</h3>
-            <p>记录内网 Maven / npm / Docker 镜像、代理或测试环境配置，配置 triggers 后在对应仓库自动 1 行唤醒。</p>
+            <p>记录本地多版本 JDK / Node / Docker 镜像、代理或构建工具链配置，配置 triggers 后在对应仓库自动 1 行唤醒。</p>
             <span class="g-action-card-cta">新建 Fact Card ${ICONS.chevronRight}</span>
           </button>
 
@@ -1425,8 +1424,8 @@ function renderEmptyCanvas(): string {
         <div class="g-starter-strip">
           <span class="g-starter-label">或从常用结构模板开始</span>
           <div class="g-starter-pills">
-            <button type="button" class="g-starter-pill" data-action="starter" data-template="maven">内网 Maven / Nexus 镜像</button>
-            <button type="button" class="g-starter-pill" data-action="starter" data-template="npm">内网 npm / Bun 私有源</button>
+            <button type="button" class="g-starter-pill" data-action="starter" data-template="maven">多版本 JDK / Maven 构建</button>
+            <button type="button" class="g-starter-pill" data-action="starter" data-template="npm">Node / Bun 运行时配置</button>
             <button type="button" class="g-starter-pill" data-action="starter" data-template="wiki">Apple Silicon 原生构建避坑</button>
           </div>
         </div>
@@ -1482,7 +1481,7 @@ function renderEditor(snap: VaultSnapshot): string {
           </div>
           <div class="g-field">
             <label>标签 <span class="g-field-hint">逗号分隔</span></label>
-            <input id="ed-tags" class="g-input" type="text" placeholder="java, nexus, proxy" value="${escapeHtml(ed.tags)}" />
+            <input id="ed-tags" class="g-input" type="text" placeholder="java, maven, proxy" value="${escapeHtml(ed.tags)}" />
           </div>
         </div>
 
@@ -2281,7 +2280,7 @@ function render(): void {
     root.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--g-ink-muted);gap:12px;">
         ${LOGO_SVG}
-        <span>正在加载 WikiMem…</span>
+        <span>正在加载 Locus…</span>
       </div>
     `;
     return;

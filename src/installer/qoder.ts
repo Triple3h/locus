@@ -49,8 +49,8 @@ export function generateQoderBundle(
   const pluginBinRef = `\${QODER_PLUGIN_ROOT}/bin/${binName}`;
 
   const pluginJson = {
-    name: "wiki-mem",
-    displayName: "WikiMem",
+    name: "locus",
+    displayName: "Locus",
     version,
     description:
       "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
@@ -58,7 +58,7 @@ export function generateQoderBundle(
       "面向多端 Coding Agent 的本地 Markdown 记忆层——环境事实卡、跨项目经验页、健康体检与确定性低延迟唤醒。",
     logo: "./assets/logo.svg",
     category: "developer-tools",
-    keywords: ["qoder-plugin", "memory", "wiki", "markdown", "mcp-app"],
+    keywords: ["qoder-plugin", "memory", "locus", "markdown", "mcp-app"],
     skills: "./skills/",
     hooks: "./hooks/hooks.json",
     mcpServers: "./.mcp.json",
@@ -66,7 +66,7 @@ export function generateQoderBundle(
 
   const mcpJson = {
     mcpServers: {
-      "wiki-mem": {
+      locus: {
         type: "stdio",
         command: pluginBinRef,
         args: ["mcp", "--source", "qoder"],
@@ -75,7 +75,7 @@ export function generateQoderBundle(
   };
 
   const hooksJson = {
-    description: "wiki-mem deterministic workspace fact routing and error hint hooks",
+    description: "locus deterministic workspace fact routing and error hint hooks",
     hooks: {
       SessionStart: [
         {
@@ -85,7 +85,7 @@ export function generateQoderBundle(
               type: "command",
               command: pluginBinRef,
               args: ["hook", "--harness", "qoder", "--event", "session-start"],
-              name: "wiki-mem-session-start",
+              name: "locus-session-start",
               timeout: 3,
             },
           ],
@@ -99,7 +99,21 @@ export function generateQoderBundle(
               type: "command",
               command: pluginBinRef,
               args: ["hook", "--harness", "qoder", "--event", "post-tool-use"],
-              name: "wiki-mem-post-tool-use",
+              name: "locus-post-tool-use",
+              timeout: 3,
+            },
+          ],
+        },
+      ],
+      PostToolUseFailure: [
+        {
+          async: false,
+          hooks: [
+            {
+              type: "command",
+              command: pluginBinRef,
+              args: ["hook", "--harness", "qoder", "--event", "post-tool-use-failure"],
+              name: "locus-post-tool-use-failure",
               timeout: 3,
             },
           ],
@@ -113,7 +127,7 @@ export function generateQoderBundle(
   writeJsonFile(path.join(targetDir, "hooks", "hooks.json"), hooksJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
-  writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
+  writeTextFile(path.join(targetDir, "skills", "locus", "SKILL.md"), options.skillContent);
 
   return [
     ".qoder-plugin/plugin.json",
@@ -121,7 +135,7 @@ export function generateQoderBundle(
     "hooks/hooks.json",
     "assets/logo.svg",
     `bin/${binName}`,
-    "skills/wiki-mem/SKILL.md",
+    "skills/locus/SKILL.md",
   ];
 }
 
@@ -131,7 +145,7 @@ export function installQoder(options: QoderInstallOptions = {}): QoderInstallRes
   const skillContent = resolveSkillContent(options.repoRoot);
   const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
-  const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
+  const wikiDir = options.wikiDir ?? path.join(homeDir, ".locus");
   const bundleDir =
     options.bundleDir ??
     (options.bundleOnly

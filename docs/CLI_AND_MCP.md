@@ -1,15 +1,15 @@
 # CLI、Vault 模型与 MCP 契约参考（CLI & MCP Reference）
 
-本文档提供 WikiMem 记忆库目录结构、CLI 命令、配置项与 5 工具 MCP 契约的完整参考。
+本文档提供 Locus 记忆库目录结构、CLI 命令、配置项与 5 工具 MCP 契约的完整参考。
 
 ---
 
 ## 1. 记忆库模型（Vault Model）
 
-所有记忆以纯 Markdown 存放在本地 `~/.wiki-mem/`（可用 `WIKI_MEM_DIR` 或 `--dir` 覆盖）：
+所有记忆以纯 Markdown 存放在本地 `~/.locus/`（可用 `LOCUS_DIR` 或 `--dir` 覆盖）：
 
 ```text
-~/.wiki-mem/                   # 唯一真相源（纯 Markdown，可用 Obsidian / VS Code / Git 管理）
+~/.locus/                   # 唯一真相源（纯 Markdown，可用 Obsidian / VS Code / Git 管理）
 ├── facts/                     # Fact Cards：确定性环境事实（带 triggers 条件路由）
 ├── wiki/                      # Wiki Pages：跨项目已验证经验（带 invalidate_when 与 verified_at）
 ├── raw/                       # Raw Sources：用户原始参考资料（对 Agent 只读）
@@ -28,7 +28,7 @@
 
 ---
 
-## 2. 配置项（`~/.wiki-mem/config.json`）
+## 2. 配置项（`~/.locus/config.json`）
 
 | 字段 | 默认值 | 说明 |
 | :--- | :--- | :--- |
@@ -46,38 +46,38 @@
 所有查询与诊断命令均支持 `--json` 机器可读输出与 `--dir <path>` 覆盖路径。
 
 ```bash
-wiki-mem [ui|tui|console] [--dir <path>] [--bin <path>]
+locus [ui|tui|console] [--dir <path>] [--bin <path>]
   # 在交互式 TTY 终端中打开轻量 TUI 控制台（非 TTY 下无参数退回打印帮助，显式 ui/tui/console 返回非零退出码）
 
-wiki-mem status [--dir <path>] [--json]
+locus status [--dir <path>] [--json]
   # 一览 Vault 容量条、recallMode、FTS5 状态、最近审计日志与各端健康状态
 
-wiki-mem init [--dir <path>] [--with-examples] [--json]
-  # 初始化 ~/.wiki-mem/ 目录结构与默认 config.json
+locus init [--dir <path>] [--with-examples] [--json]
+  # 初始化 ~/.locus/ 目录结构与默认 config.json
 
-wiki-mem index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
+locus index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
   # 浏览轻量目录；传 --rebuild 可幂等重建 index.md 与 SQLite FTS5 缓存
 
-wiki-mem search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
+locus search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
   # 本地 SQLite FTS5 + BM25 中英文混合检索
 
-wiki-mem lint [--dir <path>] [--fix-index] [--json]
+locus lint [--dir <path>] [--fix-index] [--json]
   # 体检过期页面、缺失 verified_at / invalidate_when、非法正则、断链、孤立页与疑似重复
 
-wiki-mem install <antigravity|qoder|codex|codebuddy|workbuddy|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
+locus install <antigravity|qoder|codex|codebuddy|workbuddy|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
   # 安装或导出各端插件与配置（无损合并 + 时间戳备份）
 
-wiki-mem doctor [--dir <path>] [--json]
+locus doctor [--dir <path>] [--json]
   # 校验 Vault 与各端（Antigravity / Qoder / Codex / CodeBuddy / WorkBuddy）健康状态
 
-wiki-mem mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
+locus mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
   # 启动 stdio MCP Server（默认按宿主能力自动协商 MCP Apps Vault UI）
 
-wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use> [--dir <path>]
+locus hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use> [--dir <path>]
   # 供宿主生命周期调用的确定性 Hook 入口（异常一律 fail-open 返回 {}）
 ```
 
-### 交互式终端控制台（`wiki-mem` / `wiki-mem ui`）
+### 交互式终端控制台（`locus` / `locus ui`）
 
 单二进制内置零外部运行时依赖的轻量 TUI 控制台，与各宿主内的 MCP Apps Vault UI 职责分工明确（终端管状态、探活与接入，MCP Apps 管图形化浏览与编辑）：
 
@@ -89,14 +89,14 @@ wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <s
 
 ### 环境变量
 
-- `WIKI_MEM_DIR`：覆盖默认 Vault 路径（默认 `~/.wiki-mem`）。
-- `WIKI_MEM_SOURCE`：覆盖 MCP 写入时记录到 `log.md` 的来源标签。
+- `LOCUS_DIR`：覆盖默认 Vault 路径（默认 `~/.locus`）。
+- `LOCUS_SOURCE`：覆盖 MCP 写入时记录到 `log.md` 的来源标签。
 
 ---
 
 ## 4. 极薄 MCP 契约（5 个确定性工具）
 
-当前 Agent 依照 [Skill](../shared/skills/wiki-mem/SKILL.md) 提议、核对和维护页面。MCP 不调用后台模型，也不会在用户忽略建议时记录临时内容。工具不替 Agent 判断用户授权。多个页面分别写入，遇到版本冲突先重读再合并。
+当前 Agent 依照 [Skill](../shared/skills/locus/SKILL.md) 提议、核对和维护页面。MCP 不调用后台模型，也不会在用户忽略建议时记录临时内容。工具不替 Agent 判断用户授权。多个页面分别写入，遇到版本冲突先重读再合并。
 
 | 工具 | 职责 | 核心特性 |
 | :--- | :--- | :--- |
@@ -108,4 +108,4 @@ wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <s
 
 ### MCP Apps Vault UI
 
-在支持 MCP Apps 的宿主（**Antigravity**、**Qoder Desktop**、**Codex**）中，Server 会额外注册交互式 Vault UI（`ui://wiki-mem/vault.html`），提供可视化浏览、编辑、Lint 体检、审计日志与 `.trash/` 回收站恢复；命令行端（如 Qoder CLI / CodeBuddy CLI）保持 5 工具零膨胀，也可随时用 `wiki-mem mcp --no-ui` 显式关闭。
+在支持 MCP Apps 的宿主（**Antigravity**、**Qoder Desktop**、**Codex**）中，Server 会额外注册交互式 Vault UI（`ui://locus/vault.html`），提供可视化浏览、编辑、Lint 体检、审计日志与 `.trash/` 回收站恢复；命令行端（如 Qoder CLI / CodeBuddy CLI）保持 5 工具零膨胀，也可随时用 `locus mcp --no-ui` 显式关闭。

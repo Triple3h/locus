@@ -72,9 +72,9 @@ interface CodebuddyMcpDoc {
 }
 
 export const CODEBUDDY_HOOK_MARKER_RE =
-  /wiki-mem(?:\.exe)?["']?\s+hook\s+--harness\s+(?:codebuddy|workbuddy)/i;
+  /locus(?:\.exe)?["']?\s+hook\s+--harness\s+(?:codebuddy|workbuddy)/i;
 
-function isWikiMemCodebuddyGroup(group: CodebuddyHookGroup): boolean {
+function isLocusCodebuddyGroup(group: CodebuddyHookGroup): boolean {
   if (!Array.isArray(group.hooks)) {
     return false;
   }
@@ -126,12 +126,12 @@ export function mergeCodebuddySettingsJson(
     const existingList = Array.isArray(doc.hooks![eventKey]) ? [...doc.hooks![eventKey]!] : [];
     const desired = buildCodebuddyHookGroup(binaryPath, variant, cliEvent, platform);
 
-    const existingIdx = existingList.findIndex(isWikiMemCodebuddyGroup);
+    const existingIdx = existingList.findIndex(isLocusCodebuddyGroup);
     if (existingIdx >= 0) {
       const filtered = existingList.filter(
-        (g, idx) => idx === existingIdx || !isWikiMemCodebuddyGroup(g),
+        (g, idx) => idx === existingIdx || !isLocusCodebuddyGroup(g),
       );
-      const newIdx = filtered.findIndex(isWikiMemCodebuddyGroup);
+      const newIdx = filtered.findIndex(isLocusCodebuddyGroup);
       filtered[newIdx] = desired;
       doc.hooks![eventKey] = filtered;
     } else {
@@ -161,7 +161,7 @@ export function removeCodebuddySettingsHooksJson(existingRaw: string): {
   for (const key of ["SessionStart", "PostToolUse"] as const) {
     const arr = parsed.hooks[key];
     if (Array.isArray(arr)) {
-      parsed.hooks[key] = arr.filter((g) => !isWikiMemCodebuddyGroup(g));
+      parsed.hooks[key] = arr.filter((g) => !isLocusCodebuddyGroup(g));
     }
   }
   const nextContent = `${JSON.stringify(parsed, null, 2)}\n`;
@@ -189,7 +189,7 @@ export function mergeCodebuddyMcpJson(
     doc.mcpServers = {};
   }
 
-  doc.mcpServers["wiki-mem"] = {
+  doc.mcpServers["locus"] = {
     type: "stdio",
     command: binaryPath,
     args: ["mcp", "--source", variant],
@@ -210,10 +210,10 @@ export function removeCodebuddyMcpJson(existingRaw: string): {
   if (!parsed.mcpServers || typeof parsed.mcpServers !== "object") {
     return { content: existingRaw, changed: false };
   }
-  if (!("wiki-mem" in parsed.mcpServers)) {
+  if (!("locus" in parsed.mcpServers)) {
     return { content: existingRaw, changed: false };
   }
-  delete parsed.mcpServers["wiki-mem"];
+  delete parsed.mcpServers["locus"];
   const nextContent = `${JSON.stringify(parsed, null, 2)}\n`;
   return {
     content: nextContent,
@@ -237,20 +237,20 @@ export function generateCodebuddyBundle(
   const pluginBinRef = `\${CODEBUDDY_PLUGIN_ROOT}/bin/${binName}`;
 
   const pluginJson = {
-    name: "wiki-mem",
+    name: "locus",
     version,
     description:
       "The local-first, anti-bloat memory layer for coding agents — Markdown Fact Cards, curated Wiki Pages, and <20ms deterministic hooks.",
     author: {
-      name: "WikiMem",
+      name: "Locus",
     },
     category: "productivity",
-    keywords: ["codebuddy-plugin", "workbuddy", "memory", "wiki", "markdown"],
-    skills: ["./skills/wiki-mem"],
+    keywords: ["codebuddy-plugin", "workbuddy", "memory", "locus", "markdown"],
+    skills: ["./skills/locus"],
   };
 
   const mcpJson = {
-    "wiki-mem": {
+    locus: {
       type: "stdio",
       command: pluginBinRef,
       args: ["mcp", "--source", "codebuddy"],
@@ -258,7 +258,7 @@ export function generateCodebuddyBundle(
   };
 
   const hooksJson = {
-    description: "wiki-mem deterministic workspace fact routing and error hint hooks",
+    description: "locus deterministic workspace fact routing and error hint hooks",
     hooks: {
       SessionStart: [
         {
@@ -290,7 +290,7 @@ export function generateCodebuddyBundle(
   writeJsonFile(path.join(targetDir, "hooks", "hooks.json"), hooksJson);
   writeTextFile(path.join(targetDir, "assets", "logo.svg"), options.logoSvg ?? resolveLogoSvg());
   copyExecutable(options.binaryPath, path.join(targetDir, "bin", binName), platform);
-  writeTextFile(path.join(targetDir, "skills", "wiki-mem", "SKILL.md"), options.skillContent);
+  writeTextFile(path.join(targetDir, "skills", "locus", "SKILL.md"), options.skillContent);
 
   return [
     ".codebuddy-plugin/plugin.json",
@@ -298,7 +298,7 @@ export function generateCodebuddyBundle(
     "hooks/hooks.json",
     "assets/logo.svg",
     `bin/${binName}`,
-    "skills/wiki-mem/SKILL.md",
+    "skills/locus/SKILL.md",
   ];
 }
 
@@ -312,7 +312,7 @@ function installSingleCodebuddyDir(options: {
   const { variant, configDir, installedBinaryPath, skillContent, platform } = options;
 
   // 1. Write shared SKILL.md
-  const skillPath = path.join(configDir, "skills", "wiki-mem", "SKILL.md");
+  const skillPath = path.join(configDir, "skills", "locus", "SKILL.md");
   writeTextFile(skillPath, skillContent);
 
   // 2. Losslessly merge mcp.json with timestamped backup
@@ -364,7 +364,7 @@ export function installCodebuddy(
   const skillContent = resolveSkillContent(options.repoRoot);
   const logoSvg = resolveLogoSvg(options.repoRoot);
   const homeDir = options.homeDir ?? os.homedir();
-  const wikiDir = options.wikiDir ?? path.join(homeDir, ".wiki-mem");
+  const wikiDir = options.wikiDir ?? path.join(homeDir, ".locus");
   const variant = options.variant ?? "auto";
   const primaryHarness: CodebuddyVariant = variant === "workbuddy" ? "workbuddy" : "codebuddy";
 
@@ -392,7 +392,7 @@ export function installCodebuddy(
     : path.join(wikiDir, "bin", binName);
   const copyTargetBinaryPath = path.join(wikiDir, "bin", binName);
 
-  // Copy stable binary into ~/.wiki-mem/bin/wiki-mem[.exe]
+  // Copy stable binary into ~/.locus/bin/locus[.exe]
   copyExecutable(binaryPath, copyTargetBinaryPath, platform);
 
   const variantsToInstall: CodebuddyVariant[] = [];

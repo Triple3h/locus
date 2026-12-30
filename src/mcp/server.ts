@@ -14,7 +14,7 @@ import {
   VAULT_UI_URI,
 } from "./ui-app.js";
 
-const SERVER_NAME = "wiki-mem";
+const SERVER_NAME = "locus";
 const SERVER_VERSION = "0.2.1";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2025-11-25",
@@ -25,9 +25,9 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 const SERVER_INSTRUCTIONS =
-  "WikiMem (wiki-mem) is a local-first Markdown Memory Vault (~/.wiki-mem/) of Fact Cards (facts/) and Wiki Pages (wiki/). " +
+  "Locus (locus) is a local-first Markdown Memory Vault (~/.locus/) of Fact Cards (facts/) and Wiki Pages (wiki/). " +
   "Follow progressive disclosure: call mem_index or mem_search before mem_get, and skip memory lookups during routine single-repo coding. " +
-  "Proactive discovery: before reporting a verified reusable step (even a simple check), a confirmed stable setting, or a meaningful correction or link in pages already read, end with one brief offer to save the useful change in WikiMem. " +
+  "Proactive discovery: before reporting a verified reusable step (even a simple check), a confirmed stable setting, or a meaningful correction or link in pages already read, end with one brief offer to save the useful change in Locus. " +
   "Skip routine progress, guesses, secrets and handoffs. Do not query just to suggest. If ignored or declined, stop. " +
   "Write only when requested or approved. Check the index or search first, read existing pages with mem_get, merge the complete body preserving scope and links, and pass expected_revision to mem_upsert. " +
   "Only refresh verified_at after re-verification. Verify destinations before moving references. Use mem_delete only for explicitly approved removals.";
@@ -85,7 +85,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_get",
     description:
-      "Read a single Markdown document from the local WikiMem Vault (facts/, wiki/, raw/, index.md, or log.md) along with its current revision hash. Path traversal outside the Vault is blocked.",
+      "Read a single Markdown document from the local Locus Vault (facts/, wiki/, raw/, index.md, or log.md) along with its current revision hash. Path traversal outside the Vault is blocked.",
     inputSchema: {
       type: "object",
       properties: {
@@ -107,7 +107,7 @@ export const MCP_TOOLS = [
   {
     name: "mem_search",
     description:
-      "Search the local WikiMem Vault using SQLite FTS5 with BM25 ranking (supports English, Chinese, and mixed queries). Returns ranked paths, scores, snippets, and freshness/invalidation metadata so you can assess applicability before calling mem_get.",
+      "Search the local Locus Vault using SQLite FTS5 with BM25 ranking (supports English, Chinese, and mixed queries). Returns ranked paths, scores, snippets, and freshness/invalidation metadata so you can assess applicability before calling mem_get.",
     inputSchema: {
       type: "object",
       properties: {
@@ -638,6 +638,12 @@ export class WikiMcpServer {
   }
 
   startStdio(): void {
+    process.stdout.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code === "EPIPE") {
+        process.exit(0);
+      }
+    });
+
     const rl = readline.createInterface({
       input: process.stdin,
       crlfDelay: Infinity,

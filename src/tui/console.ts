@@ -78,7 +78,7 @@ function renderHeader(
   style: Styler,
 ): string[] {
   return [
-    `${style.accent("WikiMem")} ${style.dim("·")} ${style.bold(title)}  ${style.dim(subtitle)}`,
+    `${style.accent("Locus")} ${style.dim("·")} ${style.bold(title)}  ${style.dim(subtitle)}`,
     ruleLine(width, style),
   ];
 }
@@ -114,7 +114,7 @@ function buildHomeActions(snapshot: ConsoleSnapshot): HomeAction[] {
       id: "init",
       key: "i",
       label: "初始化 Vault 目录",
-      hint: "创建 ~/.wiki-mem/（facts/ wiki/ raw/ index.md）",
+      hint: "创建 ~/.locus/（facts/ wiki/ raw/ index.md）",
     });
   }
   actions.push(
@@ -252,7 +252,7 @@ function renderHarnessActionLabel(h: HarnessInspection): string {
     return "一键修复残缺配置";
   }
   if (h.state === "available") {
-    return "一键接入 WikiMem";
+    return "一键接入 Locus";
   }
   return "强制写入接入配置（本机未检测到目录）";
 }

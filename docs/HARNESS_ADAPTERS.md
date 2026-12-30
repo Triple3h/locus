@@ -9,11 +9,11 @@
 | 维度 | Qoder（CLI + Desktop） | Codex（Desktop / CLI） | Antigravity（Desktop） | CodeBuddy / WorkBuddy Code |
 | :--- | :--- | :--- | :--- | :--- |
 | **插件清单路径** | `.qoder-plugin/plugin.json` | `.codex-plugin/plugin.json` | 根目录 `plugin.json`（严格顶层字段白名单） | `.codebuddy-plugin/plugin.json`（`--bundle-only`） |
-| **本地安装位置** | `qoder plugins install <dir>`（缓存于 `~/.qoder/plugins/`） | `~/.wiki-mem/codex-marketplace/` + `codex plugin add wiki-mem@wiki-mem-local` + `~/.codex/hooks.json` | `~/.gemini/config/plugins/wiki-mem/` | `~/.codebuddy/`（若检测到 `~/.workbuddy/` 亦自动同步安装） |
-| **MCP 配置文件** | `.mcp.json` | 插件内 `.mcp.json`（或降级 `config.toml`） | `mcp_config.json`（POSIX 用 `/usr/bin/env`，Windows 用直连 `.exe` 路径） | `~/.codebuddy/mcp.json` / `~/.workbuddy/mcp.json`（无损合并 `mcpServers["wiki-mem"]`） |
+| **本地安装位置** | `qoder plugins install <dir>`（缓存于 `~/.qoder/plugins/`） | `~/.locus/codex-marketplace/` + `codex plugin add locus@locus-local` + `~/.codex/hooks.json` | `~/.gemini/config/plugins/locus/` | `~/.codebuddy/`（若检测到 `~/.workbuddy/` 亦自动同步安装） |
+| **MCP 配置文件** | `.mcp.json` | 插件内 `.mcp.json`（或降级 `config.toml`） | `mcp_config.json`（POSIX 用 `/usr/bin/env`，Windows 用直连 `.exe` 路径） | `~/.codebuddy/mcp.json` / `~/.workbuddy/mcp.json`（无损合并 `mcpServers["locus"]`） |
 | **Hook 配置文件** | `hooks/hooks.json` | `~/.codex/hooks.json`（无损合并） | `hooks.json`（插件内置，自动与全局合并） | `~/.codebuddy/settings.json` / `~/.workbuddy/settings.json`（无损合并 `hooks`） |
-| **Skill 目录** | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` | `skills/wiki-mem/SKILL.md` | `~/.codebuddy/skills/wiki-mem/SKILL.md`（及 `~/.workbuddy/skills/wiki-mem/SKILL.md`） |
-| **插件根目录环境变量** | `${QODER_PLUGIN_ROOT}` | 稳定路径 `~/.wiki-mem/bin/wiki-mem[.exe]` | `PLUGIN_ROOT` / `PLUGIN_DATA`（Hook CWD 即插件根目录） | `${CODEBUDDY_PLUGIN_ROOT}`（直装使用 `~/.wiki-mem/bin/wiki-mem[.exe]`） |
+| **Skill 目录** | `skills/locus/SKILL.md` | `skills/locus/SKILL.md` | `skills/locus/SKILL.md` | `~/.codebuddy/skills/locus/SKILL.md`（及 `~/.workbuddy/skills/locus/SKILL.md`） |
+| **插件根目录环境变量** | `${QODER_PLUGIN_ROOT}` | 稳定路径 `~/.locus/bin/locus[.exe]` | `PLUGIN_ROOT` / `PLUGIN_DATA`（Hook CWD 即插件根目录） | `${CODEBUDDY_PLUGIN_ROOT}`（直装使用 `~/.locus/bin/locus[.exe]`） |
 | **接入事件** | `SessionStart`、`PostToolUse` | `SessionStart`、`PostToolUse` | `SessionStart`（`PostToolUse` 静默） | `SessionStart`、`PostToolUse` |
 | **原生可视化入口（MCP Apps）** | Qoder Desktop 自动协商 `io.modelcontextprotocol/ui` → `qoder/ui` | 默认启用 MCP App UI（可用 `--no-ui` 关闭） | `com.google.antigravity/ui`（左侧栏 `global` + 辅助栏 `aux_pane`） | 按 MCP `initialize` 能力自动协商（默认 5 工具零膨胀） |
 
@@ -32,9 +32,9 @@ dist/plugins/qoder/
 ├── hooks/
 │   └── hooks.json
 ├── bin/
-│   └── wiki-mem               # 可执行二进制或启动脚本
+│   └── locus               # 可执行二进制或启动脚本
 └── skills/
-    └── wiki-mem/
+    └── locus/
         └── SKILL.md
 ```
 
@@ -47,9 +47,9 @@ dist/plugins/qoder/
         "hooks": [
           {
             "type": "command",
-            "command": "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+            "command": "${QODER_PLUGIN_ROOT}/bin/locus",
             "args": ["hook", "--harness", "qoder", "--event", "session-start"],
-            "name": "wiki-mem-session-start",
+            "name": "locus-session-start",
             "timeout": 3
           }
         ]
@@ -60,9 +60,9 @@ dist/plugins/qoder/
         "hooks": [
           {
             "type": "command",
-            "command": "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+            "command": "${QODER_PLUGIN_ROOT}/bin/locus",
             "args": ["hook", "--harness", "qoder", "--event", "post-tool-use"],
-            "name": "wiki-mem-post-tool-use",
+            "name": "locus-post-tool-use",
             "timeout": 3
           }
         ]
@@ -76,8 +76,8 @@ dist/plugins/qoder/
 ```json
 {
   "mcpServers": {
-    "wiki-mem": {
-      "command": "${QODER_PLUGIN_ROOT}/bin/wiki-mem",
+    "locus": {
+      "command": "${QODER_PLUGIN_ROOT}/bin/locus",
       "args": ["mcp"]
     }
   }
@@ -88,7 +88,7 @@ dist/plugins/qoder/
 
 ## 3. Codex（Desktop）适配规范
 
-Codex Desktop 支持 `.codex-plugin/plugin.json` 插件包；同时本机已启用 `~/.codex/hooks.json`（当前存在其他工具如 Orca 的 Hook 项），因此 **Hook 安装必须采用幂等、无损合并策略**（按唯一标记识别并更新 `wiki-mem` 条目，严禁覆盖用户已有 Hook）。
+Codex Desktop 支持 `.codex-plugin/plugin.json` 插件包；同时宿主可能已启用 `~/.codex/hooks.json` 并存在其他工具的 Hook 项，因此 **Hook 安装必须采用幂等、无损合并策略**（按唯一标记识别并更新 `locus` 条目，严禁覆盖用户已有 Hook）。
 
 ### 插件目录结构
 ```text
@@ -97,14 +97,14 @@ dist/plugins/codex/
 │   └── plugin.json
 ├── mcp.json
 └── skills/
-    └── wiki-mem/
+    └── locus/
         └── SKILL.md
 ```
 
 ### `.codex-plugin/plugin.json` 规范（已核验本机 Codex 插件格式）
 ```json
 {
-  "name": "wiki-mem",
+  "name": "locus",
   "version": "0.1.0",
   "description": "Lean cross-harness agent memory backed by local Markdown wiki and deterministic facts.",
   "skills": "./skills/",
@@ -123,9 +123,9 @@ dist/plugins/codex/
   "hooks": [
     {
       "type": "command",
-      "command": "wiki-mem hook --harness codex --event session-start",
+      "command": "locus hook --harness codex --event session-start",
       "timeout": 3,
-      "statusMessage": "wiki-mem: checking workspace facts"
+      "statusMessage": "locus: checking workspace facts"
     }
   ]
 }
@@ -136,35 +136,35 @@ dist/plugins/codex/
 
 ## 4. Antigravity（Desktop）适配规范
 
-Antigravity 原生支持完整插件包（`plugin.json` + `mcp_config.json` + `hooks.json` + `skills/`），部署在 `~/.gemini/config/plugins/wiki-mem/`，无需手改 `~/.gemini/config/config.json`。
+Antigravity 原生支持完整插件包（`plugin.json` + `mcp_config.json` + `hooks.json` + `skills/`），部署在 `~/.gemini/config/plugins/locus/`，无需手改 `~/.gemini/config/config.json`。
 
 插件内的 `rules/AGENTS.md` 在空库时也提醒 Agent 留意已验证的可复用做法。该规则独立于 `recallMode`。Antigravity 的启动 Hook 只负责召回，避免重复提醒。Codex 和 Qoder 改由 `balanced` 模式的 `SessionStart` 提供同一条提醒。
 
 ### 插件目录结构
 ```text
-dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
+dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/locus/
 ├── plugin.json
 ├── mcp_config.json
 ├── rules/AGENTS.md
 ├── hooks.json
 ├── bin/
-│   └── wiki-mem
+│   └── locus
 └── skills/
-    └── wiki-mem/
+    └── locus/
         └── SKILL.md
 ```
 
 ### `plugin.json` 规范（严格遵循允许的顶层字段）
 ```json
 {
-  "name": "wiki-mem",
+  "name": "locus",
   "displayName": "Wiki Memory",
   "version": "0.1.0",
   "description": "Lean cross-harness Markdown wiki and deterministic workspace fact routing.",
   "suggestedPrompts": [
-    "查看当前 wiki-mem 中已记录的环境配置与经验目录",
-    "将刚才排查出的配置或暗坑整理并录入 wiki-mem",
-    "对我的 wiki-mem 知识库执行一次 Lint 体检，找出过时或重复条目"
+    "查看当前 locus 中已记录的环境配置与经验目录",
+    "将刚才排查出的配置或暗坑整理并录入 locus",
+    "对我的 locus 知识库执行一次 Lint 体检，找出过时或重复条目"
   ]
 }
 ```
@@ -173,11 +173,11 @@ dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
 注意 Antigravity 的 `hooks.json` 顶层键为**具名 Hook 名称**，且 `SessionStart` 为扁平数组、`PostToolUse` 为带 `matcher` 的分组数组：
 ```json
 {
-  "wiki-mem-facts": {
+  "locus-facts": {
     "SessionStart": [
       {
         "type": "command",
-        "command": "./bin/wiki-mem hook --harness antigravity --event session-start",
+        "command": "./bin/locus hook --harness antigravity --event session-start",
         "timeout": 5
       }
     ],
@@ -187,7 +187,7 @@ dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
         "hooks": [
           {
             "type": "command",
-            "command": "./bin/wiki-mem hook --harness antigravity --event post-tool-use",
+            "command": "./bin/locus hook --harness antigravity --event post-tool-use",
             "timeout": 5
           }
         ]
@@ -205,7 +205,7 @@ dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
     "injectSteps": [
       {
         "systemMessage": {
-          "systemMessage": "[wiki-mem] Detected Java/Maven workspace. Internal Maven config: facts/maven.md (read via mem_get when needed)."
+          "systemMessage": "[locus] Detected Java/Maven workspace. Internal Maven config: facts/maven.md (read via mem_get when needed)."
         }
       }
     ]
@@ -219,24 +219,24 @@ dist/plugins/antigravity/       # 部署至 ~/.gemini/config/plugins/wiki-mem/
 
 CodeBuddy Code（CLI / IDE / Desktop，配置目录 `~/.codebuddy/`）与 WorkBuddy Code（Desktop，配置目录 `~/.workbuddy/`）共享同一套 JSON 配置与 Hook 协议（已对照本机已安装版本核验）：
 
-- **MCP 配置**：在 `~/.codebuddy/mcp.json`（及存在时的 `~/.workbuddy/mcp.json`）中幂等、无损合并 `mcpServers["wiki-mem"]`（保留 `magpie` 等已有服务并生成 `.bak-wiki-mem-*` 备份）：
+- **MCP 配置**：在 `~/.codebuddy/mcp.json`（及存在时的 `~/.workbuddy/mcp.json`）中幂等、无损合并 `mcpServers["locus"]`（保留已有其他服务并生成 `.bak-locus-*` 备份）：
   ```json
   {
     "mcpServers": {
-      "wiki-mem": {
+      "locus": {
         "type": "stdio",
-        "command": "<~/.wiki-mem/bin/wiki-mem 或 wiki-mem.exe>",
+        "command": "<~/.locus/bin/locus 或 locus.exe>",
         "args": ["mcp", "--source", "codebuddy"]
       }
     }
   }
   ```
 - **Hook 配置**：在 `~/.codebuddy/settings.json`（及 `~/.workbuddy/settings.json`）的 `hooks.SessionStart` 与 `hooks.PostToolUse` 中无损合并命令项（保留 `SessionEnd`、`enabledPlugins` 等已有字段），输出标准 `hookSpecificOutput.additionalContext`。
-- **Skill 目录**：写入 `~/.codebuddy/skills/wiki-mem/SKILL.md`（及 `~/.workbuddy/skills/wiki-mem/SKILL.md`）。
+- **Skill 目录**：写入 `~/.codebuddy/skills/locus/SKILL.md`（及 `~/.workbuddy/skills/locus/SKILL.md`）。
 - **安装目标**：
-  - `wiki-mem install codebuddy`：配置 `~/.codebuddy/`，若本机存在 `~/.workbuddy/` 也会自动一并配置；
-  - `wiki-mem install workbuddy`：仅配置 `~/.workbuddy/`；
-  - `wiki-mem install codebuddy --bundle-only`：输出标准 `.codebuddy-plugin/` 便携插件包。
+  - `locus install codebuddy`：配置 `~/.codebuddy/`，若本机存在 `~/.workbuddy/` 也会自动一并配置；
+  - `locus install workbuddy`：仅配置 `~/.workbuddy/`；
+  - `locus install codebuddy --bundle-only`：输出标准 `.codebuddy-plugin/` 便携插件包。
 
 ---
 

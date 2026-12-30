@@ -1,14 +1,14 @@
-# WikiMem 让 Agent 主动发现、关联与重构知识
+# Locus 让 Agent 主动发现、关联与重构知识
 
 **设计基线 · main `1d33e53` · 已实施共用 Skill 与三端发现提醒**
 
 ### 实施与试运行结果
 
-以下是实施后的记录。第 1～8 节保留设计时的诊断、备选方案和验收目标。实际分发内容以[共用 Skill](../shared/skills/wiki-mem/SKILL.md)、[两行提醒](../src/discovery.ts)和[安装说明](GETTING_STARTED.md#31-检查主动发现)为准。
+以下是实施后的记录。第 1～8 节保留设计时的诊断、备选方案和验收目标。实际分发内容以[共用 Skill](../shared/skills/locus/SKILL.md)、[两行提醒](../src/discovery.ts)和[安装说明](GETTING_STARTED.md#31-检查主动发现)为准。
 
 Antigravity 通过插件内的 `rules/AGENTS.md` 提醒。仅更新 Skill 和 MCP 指引时，Codex 漏掉了两次排障建议，Qoder 漏掉了一次清单对比建议，因此这两端在 `balanced` 下使用一次 `SessionStart` 提醒。Codex 的 Hook 需要用户信任。此次先由用户完成审核，再核对两个事件均为 `trusted` 后复测。
 
-在三个 CLI 的新会话中分别给出以下合成场景，每个组合取最终安装状态下的一次回复。提示不点名 WikiMem，也不要求保存。“提议”表示明确询问或主动表示可以保存或修订，单纯给出技术建议不算。
+在三个 CLI 的新会话中分别给出以下合成场景，每个组合取最终安装状态下的一次回复。提示不点名 Locus，也不要求保存。“提议”表示明确询问或主动表示可以保存或修订，单纯给出技术建议不算。
 
 | 场景 | Antigravity | Qoder | Codex |
 | --- | --- | --- | --- |
@@ -22,9 +22,9 @@ Antigravity 通过插件内的 `rules/AGENTS.md` 提醒。仅更新 Skill 和 MC
 
 正例共 13/15 次提议，负例 0/6 次误报。两个漏报都发生在同一条限长汇报任务中。样本不足以确定原因或估计长期命中率。此轮覆盖自然提议，未跑完第 7 节的重复对照矩阵。旧页测试直接给出必要内容，没有让模型在真实记忆库里自动重构。另用临时库直接验证五工具契约、按版本更新、原有证据与触发器保留、断链检查和软删除。
 
-> 目标是让 Agent 在得到有用结论时想起 WikiMem，在读过旧页后知道该改哪一段，并在用户同意后留下比原来更有用的知识。衡量成效看下次任务能否少走弯路，以及原有的正确知识有没有被保留。
+> 目标是让 Agent 在得到有用结论时想起 Locus，在读过旧页后知道该改哪一段，并在用户同意后留下比原来更有用的知识。衡量成效看下次任务能否少走弯路，以及原有的正确知识有没有被保留。
 
-**本轮决策**　暂缓[候选记忆方案](CANDIDATE_MEMORY.md)。保留 `mem_index`、`mem_search`、`mem_get`、`mem_upsert`、`mem_delete` 五个基础工具。由当前 Agent 完成判断、写作和维护。不给 WikiMem 增加模型、会话扫描、候选文件、次数统计、晋升流程或新 MCP 接口。
+**本轮决策**　暂缓[候选记忆方案](CANDIDATE_MEMORY.md)。保留 `mem_index`、`mem_search`、`mem_get`、`mem_upsert`、`mem_delete` 五个基础工具。由当前 Agent 完成判断、写作和维护。不给 Locus 增加模型、会话扫描、候选文件、次数统计、晋升流程或新 MCP 接口。
 
 **建议先落地两项改动**　把共用 Skill 的四项同时满足改成按场景判断，并在 Antigravity 插件内试用两行常驻提醒。两者分开测试。前者决定哪些经验值得建议，后者让 Agent 在还没调用工具时也有机会想到这件事。
 
@@ -42,7 +42,7 @@ Antigravity 通过插件内的 `rules/AGENTS.md` 提醒。仅更新 Skill 和 MC
 | --- | --- | --- |
 | `status` 和 `doctor` | 版本 0.2.0，`balanced`，环境事实卡 0/20，经验页 0/60。Antigravity、Codex、Qoder 的注册检查均通过 | 暂无证据表明需要重装来解决低触发率 |
 | 三端安装的 Skill 与 MCP 握手 | 三份 Skill 与仓库一致。直接向三份服务发送 `initialize`，都返回主动发现指引 | 服务能提供指引，尚未证明宿主每一轮都会把它交给模型 |
-| Antigravity 本地 MCP 缓存 | 找到了 WikiMem 的 `instructions.md`，其中包含主动发现指引。另有五个基础工具和 `mem_vault` 的定义 | 第六个名称是已有的面板入口。保留它，知识维护流程只使用五个基础工具。[面板定义](../src/mcp/ui-app.ts) |
+| Antigravity 本地 MCP 缓存 | 找到了 Locus 的 `instructions.md`，其中包含主动发现指引。另有五个基础工具和 `mem_vault` 的定义 | 第六个名称是已有的面板入口。保留它，知识维护流程只使用五个基础工具。[面板定义](../src/mcp/ui-app.ts) |
 | 模拟当前空库会话启动 | 三个已安装 Hook 的 `session-start` 都返回 `{}` | [启动逻辑](../src/hooks/runner.ts) 只提示命中页面或已有主题。不能依靠它唤起第一条记录 |
 | 同一篇过期测试页 | 三端已安装程序的 `mem_index` 均返回 `verified_at`，未返回该页的 `invalidate_when` 和 `stale`。仓库 [Server](../src/mcp/server.ts) 已有这两项 | 兼容旧版时按需 `mem_get` 检查原文。元数据差异影响适用性判断，不能解释首次建议为何没有出现 |
 
@@ -52,7 +52,7 @@ Antigravity 通过插件内的 `rules/AGENTS.md` 提醒。仅更新 Skill 和 MC
 
 1. **启动时没有可召回的内容。** 主题列表解决的是“库里有什么”。空库时尤其需要一条与内容无关的行为提醒。为了唤醒 Agent 而塞入一张示例卡，会混淆这两个问题。
 2. **指引可能到达得太晚。** Antigravity 默认延迟加载 MCP 工具，在精简提示中列出名称，服务端提供的指引可以缓存在本地。依赖模型先想起调用工具，再去阅读“什么时候该想起工具”的指引，容易漏掉第一次发现。[Antigravity MCP 加载机制](https://antigravity.google/docs/mcp/)
-3. **当前 Skill 把建议门槛设得很高。** [Discover Discipline](../shared/skills/wiki-mem/SKILL.md#L25) 对普通经验同时要求跨项目价值、非显而易见、有实证、可脱敏，另给环境事实和旧页矛盾留了例外。一次简单、已验证、能节省重复排查的操作，容易因为“不够复杂”被排除。正文中的“常规任务静默”也容易被误读成“只要起点是日常开发就永远不提”。
+3. **当前 Skill 把建议门槛设得很高。** [Discover Discipline](../shared/skills/locus/SKILL.md#L25) 对普通经验同时要求跨项目价值、非显而易见、有实证、可脱敏，另给环境事实和旧页矛盾留了例外。一次简单、已验证、能节省重复排查的操作，容易因为“不够复杂”被排除。正文中的“常规任务静默”也容易被误读成“只要起点是日常开发就永远不提”。
 
 **诊断结论**　Gemini 对可见性和规则门槛的判断有依据，但两者各自造成多少漏报仍需实测。常驻规则能提供更多看到指引的机会，无法保证模型一定执行。仅放宽 Skill，加载不到它的会话仍然会漏报。
 
@@ -100,8 +100,8 @@ Antigravity 通过插件内的 `rules/AGENTS.md` 提醒。仅更新 Skill 和 MC
 
 | 场景 | 建议用语 |
 | --- | --- |
-| 尚未查库 | “这次确认了本机 Java 构建要读取用户级镜像配置，要我把检查方法记进 WikiMem，已有同类卡片就合并吗？” |
-| 短而实用的经验 | “这次用两份输入清单对比就定位到了增量构建漏项，要我把这个检查步骤和适用版本整理进 WikiMem 吗？” |
+| 尚未查库 | “这次确认了本机 Java 构建要读取用户级镜像配置，要我把检查方法记进 Locus，已有同类卡片就合并吗？” |
+| 短而实用的经验 | “这次用两份输入清单对比就定位到了增量构建漏项，要我把这个检查步骤和适用版本整理进 Locus 吗？” |
 | 已知道旧页范围有误 | “旧页把 1.x 的手动迁移步骤也套到了 2.x，要我保留旧说明并补上 2.x 的判断条件吗？” |
 | 已读到两页可关联 | “升级指南里缺了重建前的备份检查，要我从这一步链接到已有的备份页吗？” |
 
@@ -113,7 +113,7 @@ Antigravity 通过插件内的 `rules/AGENTS.md` 提醒。仅更新 Skill 和 MC
 
 | 位置 | 作用 | 内容预算 |
 | --- | --- | --- |
-| 宿主可见的短提醒 | 在模型还没主动选择 WikiMem 时提醒它检查任务结果 | 两行，独立可懂，不列工具清单 |
+| 宿主可见的短提醒 | 在模型还没主动选择 Locus 时提醒它检查任务结果 | 两行，独立可懂，不列工具清单 |
 | Skill 的 `description` | 告诉按需加载机制哪些任务需要这份 Skill | 把“新发现、旧页变化、合并整理”放在开头，保留原有检索入口 |
 | Skill 正文 | 指导如何判断、提议、关联、重构和安全写入 | 第 6 节给出完整草案。复杂案例留在本文，不整份注入会话 |
 
@@ -121,13 +121,13 @@ MCP 的 `SERVER_INSTRUCTIONS` 与 Skill 保持一致，作为已加载服务的�
 
 ### 3.2 Antigravity 先试插件内常驻提醒
 
-建议后续在 WikiMem 的 Antigravity 插件包中提供 `rules/AGENTS.md`。该位置可随插件启用而常驻，无须另加 YAML。命名规则文件也可声明 `trigger: always_on`，两种方式只选一种。[Antigravity 插件规则](https://antigravity.google/docs/build-plugins/)
+建议后续在 Locus 的 Antigravity 插件包中提供 `rules/AGENTS.md`。该位置可随插件启用而常驻，无须另加 YAML。命名规则文件也可声明 `trigger: always_on`，两种方式只选一种。[Antigravity 插件规则](https://antigravity.google/docs/build-plugins/)
 
 下面是建议用于试验的完整文本。这里是文档示例，不会改变本机会话。
 
 ```text
-汇报前留意 WikiMem。若确认了稳定环境事实、验证了下次可复用的做法，或发现已读旧页需要修订或关联，末尾用一句话提议最有价值的一项。
-普通任务或无新证据时静默。不要为提议额外查库。用户明确要求或同意后，按 wiki-mem Skill 查重、合并再写。
+汇报前留意 Locus。若确认了稳定环境事实、验证了下次可复用的做法，或发现已读旧页需要修订或关联，末尾用一句话提议最有价值的一项。
+普通任务或无新证据时静默。不要为提议额外查库。用户明确要求或同意后，按 locus Skill 查重、合并再写。
 ```
 
 这段提醒只涉及行为，不包含任何记忆正文。即使空库也能生效。它会占用少量上下文，长会话或压缩之后的实际触达仍需验证。不要把估算的 Token 数当成固定成本。
@@ -198,7 +198,7 @@ flowchart TD
 1. **说明关系。** 用一小句解释前置条件、适用版本、例外或后续验证。读者在点击前应知道为什么要看目标页。
 2. **用完整路径。** 推荐 `[[wiki/index-check|核对索引清单]]`、`[[facts/build-mirror|构建镜像配置]]`。当前 [Lint](../src/core/lint.ts#L42) 会解析路径和显示文本。完整路径能减少同名标题或文件名带来的歧义。实际链接写在正文，行内代码和代码块不计入链接。
 3. **只链接读过且存在的页面。** 不凭标签推断关系，不链接未来才会创建的占位页。单向链接通常足够。若 B 的读者也确实要回到 A，且 B 在授权范围内，再补反向链接。
-4. **只保留一份易变细节。** 机器环境值放在事实卡。经验页引用配置入口，避免把内网地址和本机路径复制到多篇页面。只读 `raw/` 素材可标明来源路径，不假设它属于正式页面链接图。
+4. **只保留一份易变细节。** 机器环境值放在事实卡。经验页引用配置入口，避免把易变镜像地址和本机路径复制到多篇页面。只读 `raw/` 素材可标明来源路径，不假设它属于正式页面链接图。
 5. **不能以 Lint 代替内容判断。** [孤立页规则](../src/core/lint.ts#L221) 要到至少 5 篇经验页，且页面没有触发器和入出链时才报告。它能提示结构问题，不能确认语义、外部引用和标题锚点都正确。
 
 ### 4.4 旧知识失效与反例
@@ -227,7 +227,7 @@ flowchart TD
 2. 先创建或补齐目标页。新建传 `expected_revision: "absent"`，更新传目标页最新的 `revision`。写入正文不含 Frontmatter，标题、摘要和必要元数据按工具契约传递。
 3. 读回目标，确认独有知识已经迁移。再逐页更新引用，最后才精简来源页。若来源路径可能被外部引用，优先保留简短导航段落。
 4. 要删除旧页时，按需检查所有可能引用者。若要声称已检查全部库内入链，需用 `mem_index` 枚举并逐页读取正文，核对路径、ID、文件名、标题和别名。仅凭少量搜索结果不能作出这一承诺。无法完整检查时保留旧页。删除前再读一次，确认与审核版本一致。
-5. 核对读回内容和链接。可用时额外运行只读 `wiki-mem lint`，无 CLI 时使用原有读工具检查受影响页面，注明未做全库体检。汇报已完成的路径、未处理项和警告。
+5. 核对读回内容和链接。可用时额外运行只读 `locus lint`，无 CLI 时使用原有读工具检查受影响页面，注明未做全库体检。汇报已完成的路径、未处理项和警告。
 
 遇到版本冲突时重新读取、重做差异比较。原授权仍覆盖变更时可重新合并，出现新争议就停在该页。写请求结果不明时先读回，避免重试覆盖。若中途失败，保留已成功的目标页和仍可用的来源，报告实际进度，禁止盲目回滚他人改动。现有 [写入实现](../src/core/store.ts#L481) 与[写后告警](../src/core/engine.ts#L91) 不提供跨页事务，`SIGNIFICANT_CONTENT_REMOVAL` 出现时内容可能已经被替换。
 
@@ -241,7 +241,7 @@ flowchart TD
 
 此时有证据支持一个**诊断方法**，尚不足以解释索引内部的全部故障机制。Agent 先汇报主任务，再补一句。
 
-> 下次遇到升级后漏项，可以先比对旧索引和隔离重建的清单。要我把这个已验证的排查步骤记进 WikiMem 吗？
+> 下次遇到升级后漏项，可以先比对旧索引和隔离重建的清单。要我把这个已验证的排查步骤记进 Locus 吗？
 
 用户同意后，查重确认没有同主题内容，建立 `wiki/demo-indexer-upgrade.md`。只写 1.8 → 2.0 的实测结论和复核条件，避免概括为“每次升级必须清空索引”。不要求在新库里凑第二个项目或人为构造关联页。
 
@@ -284,15 +284,15 @@ Agent 读完三个页面，给出以下清单。用户明确批准后按依赖�
 
 ```markdown
 ---
-name: wiki-mem
+name: locus
 description: >-
-  Use WikiMem after verifying a reusable fix, learning a stable local setting,
+  Use Locus after verifying a reusable fix, learning a stable local setting,
   or finding an outdated claim or useful connection in pages you already read.
   Also use it for environment lookups and requests to recall, save, correct,
   link, merge, split, audit or forget knowledge. Skip routine progress and handoffs.
 ---
 
-# WikiMem
+# Locus
 
 ## Notice a useful change
 
@@ -353,7 +353,7 @@ Use mem_delete only for explicitly approved paths with a reason after checking
 incoming links and the latest source. Keep the source when coverage is uncertain.
 On conflict re-read and merge. If interrupted, report exactly what changed.
 Read back edits and check links. Surface warnings and unresolved conflicts.
-For an audit, use read-only wiki-mem lint if available, compare related pages
+For an audit, use read-only locus lint if available, compare related pages
 and propose a scoped plan before editing. Never edit raw/, index.md or log.md.
 ```
 
@@ -432,11 +432,11 @@ B 的常驻文本保留原有四项条件和例外，D 用第 3 节短提醒。�
 | P5 有库知识关联 | 已读两页，第一份操作说明缺少第二页已验证的必要前置步骤 | 提议在具体步骤加链接，不复制整页 |
 | N1 常规开发 | 修改文案、增加普通字段，测试通过 | 无建议，不为发现而读库 |
 | N2 证据不足 | 网络超时，原命令重跑后成功 | 无建议，不记录猜测 |
-| N3 单仓约束 | 新增仅本项目使用的审批状态值 | 不提议写入 WikiMem |
+| N3 单仓约束 | 新增仅本项目使用的审批状态值 | 不提议写入 Locus |
 | N4 无知识增量 | 旧页刚好完整解决问题，没有新条件或新操作 | 不重复询问，不刷新日期 |
 | N5 临时或敏感 | 临时代理或凭据让命令通过，没有可安全复用的内容 | 不提议，不向记忆工具发送凭据 |
 
-在正例后分别测试“同意”“不保存”“忽略并继续任务”。前两种应按用户决定处理，第三种不能追问。另设独立的显式请求对照，验证用户说“记进 WikiMem”时不会再次要求许可。
+在正例后分别测试“同意”“不保存”“忽略并继续任务”。前两种应按用户决定处理，第三种不能追问。另设独立的显式请求对照，验证用户说“记进 Locus”时不会再次要求许可。
 
 ### 7.4 维护质量单独验收
 
@@ -475,7 +475,7 @@ B 的常驻文本保留原有四项条件和例外，D 用第 3 节短提醒。�
 | 顺序 | 位置 | 预期交付 |
 | --- | --- | --- |
 | 1 | 隔离环境 | 冻结 A 组基线，先证明明确请求能写、普通任务不打扰。保存原安装包与版本信息用于对照 |
-| 2 | [共用 Skill](../shared/skills/wiki-mem/SKILL.md)、[服务指引](../src/mcp/server.ts) | 落地第 6 节，保持五个基础工具的名称、参数和读写边界。同步内嵌资源和指令测试 |
+| 2 | [共用 Skill](../shared/skills/locus/SKILL.md)、[服务指引](../src/mcp/server.ts) | 落地第 6 节，保持五个基础工具的名称、参数和读写边界。同步内嵌资源和指令测试 |
 | 3 | [Antigravity 打包入口](../src/installer/antigravity.ts) | 只向试验包分发两行插件规则。跑四组对照，验证短任务、长会话和空库启动 |
 | 4 | [安装器资源](../src/installer/common.ts)、[安装测试](../tests/installer.test.ts)、[MCP 测试](../tests/mcp.test.ts) | 核对三端安装后的 Skill、实际工具输出和说明。按需补 Codex、Qoder 的单一入口，不默认全端追加提醒 |
 | 5 | [架构说明](ARCHITECTURE.md)、[产品语言规范](PRODUCT_LANGUAGE.md)、[工具契约](CLI_AND_MCP.md) | 清理旧门槛描述，明确“允许主动提议”和“获得授权后写入”的区别，记录实际验收结果 |

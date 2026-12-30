@@ -38,7 +38,7 @@ function tryResolveProbeBinary(options: {
   try {
     return resolveBinaryPath(options.binaryPath, options.repoRoot, platform);
   } catch {
-    // Also check ~/.wiki-mem/bin/wiki-mem[.exe]
+    // Also check ~/.locus/bin/locus[.exe]
     const installedBin = path.join(options.rootDir, "bin", binaryFilename(platform));
     if (fs.existsSync(installedBin)) {
       try {
@@ -110,7 +110,7 @@ function probeMcp(rootDir: string, binaryPath: string | null): ProbeItem {
     params: {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "wiki-mem-probe", version: "0.2.1" },
+      clientInfo: { name: "locus-probe", version: "0.2.1" },
     },
   };
   const listReq = {
@@ -165,7 +165,7 @@ function probeMcp(rootDir: string, binaryPath: string | null): ProbeItem {
       const toolNames = new Set((listResp.result?.tools ?? []).map((t) => String(t.name ?? "")));
       const missingTools = CORE_MCP_TOOLS.filter((name) => !toolNames.has(name));
 
-      if (serverName !== "wiki-mem" || missingTools.length > 0) {
+      if (serverName !== "locus" || missingTools.length > 0) {
         return {
           name: "MCP 协议握手",
           status: "error",
@@ -206,7 +206,7 @@ function probeMcp(rootDir: string, binaryPath: string | null): ProbeItem {
     const latencyMs = Math.round(performance.now() - start);
     const toolNames = new Set((listResp?.result?.tools ?? []).map((t) => String(t.name ?? "")));
     const missingTools = CORE_MCP_TOOLS.filter((name) => !toolNames.has(name));
-    if (initResp?.result?.serverInfo?.name !== "wiki-mem" || missingTools.length > 0) {
+    if (initResp?.result?.serverInfo?.name !== "locus" || missingTools.length > 0) {
       return {
         name: "MCP 协议握手",
         status: "error",
@@ -235,7 +235,7 @@ function probeMcp(rootDir: string, binaryPath: string | null): ProbeItem {
 
 function probeHook(rootDir: string, binaryPath: string | null, cwd: string): ProbeItem {
   const payload = JSON.stringify({
-    session_id: "wiki-mem-probe",
+    session_id: "locus-probe",
     cwd,
     hook_event_name: "SessionStart",
   });

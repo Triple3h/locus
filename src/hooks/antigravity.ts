@@ -36,7 +36,7 @@ export function parseAntigravityInput(
     sessionId,
     cwd,
     workspacePaths,
-    toolError: event === "post-tool-use" ? extractErrorString(payload) : undefined,
+    toolError: event !== "session-start" ? extractErrorString(payload) : undefined,
   };
 }
 
@@ -46,7 +46,7 @@ export function formatAntigravityOutput(
 ): Record<string, unknown> {
   // Per HARNESS_ADAPTERS.md: Antigravity PostToolUse only supports overwriteResult,
   // so Phase 1 keeps PostToolUse silent to avoid clobbering original tool error context.
-  if (event === "post-tool-use" || output.hints.length === 0) {
+  if (event !== "session-start" || output.hints.length === 0) {
     return {};
   }
 

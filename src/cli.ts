@@ -15,25 +15,25 @@ import { runTuiConsole } from "./tui/console.js";
 
 const VERSION = "0.2.1";
 
-const HELP_TEXT = `WikiMem (wiki-mem) v${VERSION}
+const HELP_TEXT = `Locus (locus) v${VERSION}
 The local-first, anti-bloat memory layer for coding agents.
 
 Usage:
-  wiki-mem [ui|tui|console] [--dir <path>] [--bin <path>]   (opens interactive TUI in TTY)
-  wiki-mem status [--dir <path>] [--json]
-  wiki-mem init [--dir <path>] [--with-examples] [--json]
-  wiki-mem index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
-  wiki-mem search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
-  wiki-mem lint [--dir <path>] [--fix-index] [--json]
-  wiki-mem install <antigravity|qoder|codex|codebuddy|workbuddy|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
-  wiki-mem doctor [--dir <path>] [--json]
-  wiki-mem mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
-  wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use> [--dir <path>]
-  wiki-mem --version | --help
+  locus [ui|tui|console] [--dir <path>] [--bin <path>]   (opens interactive TUI in TTY)
+  locus status [--dir <path>] [--json]
+  locus init [--dir <path>] [--with-examples] [--json]
+  locus index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
+  locus search <query> [--dir <path>] [--kind fact|wiki|all] [--limit <n>] [--json]
+  locus lint [--dir <path>] [--fix-index] [--json]
+  locus install <antigravity|qoder|codex|codebuddy|workbuddy|all> [--bin <path>] [--bundle-only] [--dir <path>] [--json]
+  locus doctor [--dir <path>] [--json]
+  locus mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
+  locus hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use|post-tool-use-failure> [--dir <path>]
+  locus --version | --help
 
 Environment:
-  WIKI_MEM_DIR     Override Vault path (default: ~/.wiki-mem)
-  WIKI_MEM_SOURCE  Default source label recorded in log.md for MCP writes
+  LOCUS_DIR     Override Vault path (default: ~/.locus)
+  LOCUS_SOURCE  Default source label recorded in log.md for MCP writes
 `;
 
 interface ParsedArgs {
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
   if (parsed.command === "ui" || parsed.command === "tui" || parsed.command === "console") {
     if (!isInteractiveTty) {
       console.error(
-        "Interactive TUI console requires a TTY terminal. Use 'wiki-mem status', 'wiki-mem doctor', or 'wiki-mem install <harness>' in non-interactive shells.",
+        "Interactive TUI console requires a TTY terminal. Use 'locus status', 'locus doctor', or 'locus install <harness>' in non-interactive shells.",
       );
       process.exitCode = 1;
       return;
@@ -197,7 +197,7 @@ async function main(): Promise<void> {
 
   if (parsed.command === "mcp") {
     const source =
-      getStringFlag(parsed.flags, "source") ?? process.env.WIKI_MEM_SOURCE ?? "mcp";
+      getStringFlag(parsed.flags, "source") ?? process.env.LOCUS_SOURCE ?? "mcp";
     const enableUi =
       parsed.flags["no-ui"] === true
         ? false
@@ -237,8 +237,8 @@ async function main(): Promise<void> {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(payload, null, 2));
       } else {
-        console.log(`WikiMem v${VERSION} — Local-First Agent Memory`);
-        console.log(`Vault      ${rootDir} ${initialized ? "✓" : "! (not initialized — run 'wiki-mem init')"}`);
+        console.log(`Locus v${VERSION} — Local-First Agent Memory`);
+        console.log(`Vault      ${rootDir} ${initialized ? "✓" : "! (not initialized — run 'locus init')"}`);
         if (lint) {
           console.log(
             `Facts      ${renderCapacityBar(lint.counts.facts, lint.limits.maxFacts)} ${lint.counts.facts}/${lint.limits.maxFacts}`,
@@ -267,7 +267,7 @@ async function main(): Promise<void> {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(res, null, 2));
       } else {
-        console.log(`✓ WikiMem Vault ready: ${res.rootDir}`);
+        console.log(`✓ Locus Vault ready: ${res.rootDir}`);
         if (res.created.length === 0) {
           console.log("  All Vault directories and core files already exist.");
         } else {
@@ -319,7 +319,7 @@ async function main(): Promise<void> {
     case "search": {
       const query = parsed.positionals.join(" ").trim();
       if (!query) {
-        console.error("Usage: wiki-mem search <query> [--kind fact|wiki|all] [--limit N] [--json]");
+        console.error("Usage: locus search <query> [--kind fact|wiki|all] [--limit N] [--json]");
         process.exitCode = 1;
         return;
       }
@@ -355,7 +355,7 @@ async function main(): Promise<void> {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(report, null, 2));
       } else {
-        console.log(`WikiMem Lint (${report.rootDir})`);
+        console.log(`Locus Lint (${report.rootDir})`);
         console.log(
           `  Facts ${report.counts.facts}/${report.limits.maxFacts} · Wiki ${report.counts.wiki}/${report.limits.maxWiki} · Raw ${report.counts.raw}`,
         );
@@ -524,7 +524,7 @@ async function main(): Promise<void> {
       if (parsed.flags.json === true) {
         console.log(JSON.stringify(report, null, 2));
       } else {
-        console.log(`WikiMem Doctor (${report.rootDir})`);
+        console.log(`Locus Doctor (${report.rootDir})`);
         for (const check of report.checks) {
           console.log(`  ${statusGlyph(check.status)} ${check.component.padEnd(12)} ${check.detail}`);
         }

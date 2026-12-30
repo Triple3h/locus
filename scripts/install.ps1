@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Install WikiMem (wiki-mem) standalone binary on Windows and configure supported harnesses
+  Install Locus (locus) standalone binary on Windows and configure supported harnesses
   (Antigravity, Codex, CodeBuddy / WorkBuddy Code, Qoder).
 
 .EXAMPLE
   # Public GitHub Release (one-liner)
-  irm https://github.com/Triple3h/wiki-mem/releases/latest/download/install.ps1 | iex
+  irm https://github.com/Triple3h/locus/releases/latest/download/install.ps1 | iex
 
 .EXAMPLE
   # Private repo via gh CLI or GITHUB_TOKEN
@@ -13,11 +13,11 @@
 
 .EXAMPLE
   # Offline install from a pre-downloaded binary
-  .\install.ps1 -LocalBinary .\wiki-mem-windows-x64.exe
+  .\install.ps1 -LocalBinary .\locus-windows-x64.exe
 #>
 [CmdletBinding()]
 param(
-  [string]$Repo = "Triple3h/wiki-mem",
+  [string]$Repo = "Triple3h/locus",
   [string]$Version = "latest",
   [string]$Target = "all",
   [string]$LocalBinary = "",
@@ -26,10 +26,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$AssetName = "wiki-mem-windows-x64.exe"
-$WikiDir = if ($env:WIKI_MEM_DIR) { $env:WIKI_MEM_DIR } else { Join-Path $env:USERPROFILE ".wiki-mem" }
-$BinDir = Join-Path $WikiDir "bin"
-$DestBin = Join-Path $BinDir "wiki-mem.exe"
+$AssetName = "locus-windows-x64.exe"
+$LocusDir = if ($env:LOCUS_DIR) { $env:LOCUS_DIR } else { Join-Path $env:USERPROFILE ".locus" }
+$BinDir = Join-Path $LocusDir "bin"
+$DestBin = Join-Path $BinDir "locus.exe"
 
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
 
@@ -50,7 +50,7 @@ function Download-ReleaseAsset {
     $Headers = @{
       Authorization = "Bearer $Token"
       Accept        = "application/vnd.github+json"
-      "User-Agent"  = "wiki-mem-installer"
+      "User-Agent"  = "locus-installer"
     }
     Write-Host "Fetching release metadata from $Repo ($Version)..." -ForegroundColor Cyan
     $Release = Invoke-RestMethod -Uri $ApiUrl -Headers $Headers
@@ -62,7 +62,7 @@ function Download-ReleaseAsset {
     $DlHeaders = @{
       Authorization = "Bearer $Token"
       Accept        = "application/octet-stream"
-      "User-Agent"  = "wiki-mem-installer"
+      "User-Agent"  = "locus-installer"
     }
     Invoke-WebRequest -Uri $Asset.url -Headers $DlHeaders -OutFile $OutFile
     return
@@ -105,7 +105,7 @@ Original error: $($_.Exception.Message)
   }
 }
 
-$TempBin = Join-Path ([System.IO.Path]::GetTempPath()) ("wiki-mem-download-" + [System.Guid]::NewGuid().ToString("N") + ".exe")
+$TempBin = Join-Path ([System.IO.Path]::GetTempPath()) ("locus-download-" + [System.Guid]::NewGuid().ToString("N") + ".exe")
 
 try {
   if ($LocalBinary) {
@@ -129,7 +129,7 @@ try {
   # ignore
 }
 
-# Add ~/.wiki-mem/bin to User PATH idempotently
+# Add ~/.locus/bin to User PATH idempotently
 if (-not $SkipPath) {
   $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
   $Parts = if ($UserPath) { $UserPath -split ";" | Where-Object { $_ -ne "" } } else { @() }
@@ -154,11 +154,11 @@ foreach ($t in $Targets) {
   Write-Host "Configuring harness: $t ..." -ForegroundColor Cyan
   & $DestBin install $t --bin $DestBin
   if ($LASTEXITCODE -ne 0) {
-    throw "wiki-mem install $t failed with exit code $LASTEXITCODE"
+    throw "locus install $t failed with exit code $LASTEXITCODE"
   }
 }
 
 Write-Host ""
 & $DestBin doctor
 Write-Host ""
-Write-Host "WikiMem setup complete! Restart Antigravity / Codex / CodeBuddy to load the new MCP & hooks." -ForegroundColor Green
+Write-Host "Locus setup complete! Restart Antigravity / Codex / CodeBuddy to load the new MCP & hooks." -ForegroundColor Green

@@ -1,11 +1,11 @@
 ---
-name: wiki-mem
-description: Before reporting a verified reusable fix or diagnostic check, a stable local setting, or a correction or useful link in pages already read, briefly offer to save the change in WikiMem once. No lookup just to make an offer. Use for environment lookups and requests to recall, save, correct, link, merge, split, audit or forget knowledge. Skip routine progress and handoffs. Write only when requested or approved.
+name: locus
+description: Before reporting a verified reusable fix or diagnostic check, a stable local setting, or a correction or useful link in pages already read, briefly offer to save the change in Locus once. No lookup just to make an offer. Use for environment lookups and requests to recall, save, correct, link, merge, split, audit or forget knowledge. Skip routine progress and handoffs. Write only when requested or approved.
 ---
 
-# WikiMem
+# Locus
 
-WikiMem is a local Markdown Vault shared by coding agents. Use only the five memory tools below for knowledge maintenance.
+Locus is a local Markdown Vault shared by coding agents. Use only the five memory tools below for knowledge maintenance.
 
 ## Notice a useful change
 
@@ -22,7 +22,7 @@ Keep claims as narrow as the evidence. Record a diagnostic check without claimin
 ## Suggest once, only when useful
 
 - Finish the user's task first. Do not query the Vault solely to find or justify a suggestion.
-- If there is a useful change, end with **one sentence** in the user's language asking to save the most valuable item in WikiMem. Name the lesson and its scope. Do not claim a page exists without reading it.
+- If there is a useful change, end with **one sentence** in the user's language asking to save the most valuable item in Locus. Name the lesson and its scope. Do not claim a page exists without reading it.
 - Correct misleading advice in your answer even if the user declines an update. If they ignore or reject a suggestion, stop. No follow-up or draft.
 - If the user already requested or approved a change, proceed within that scope without asking again. A review alone authorizes no edits.
 
@@ -48,4 +48,4 @@ After authorization, search or inspect the index first. Read the target and rele
 2. Pass `expected_revision` from that read to `mem_upsert`, or `"absent"` for a new page. Send a title, concise summary, complete body without frontmatter and separate metadata. Aim for 120 lines or less.
 3. On updates omit `meta.verified_at` unless you rechecked the page's core claims. Date partial evidence in the body. Preserve the original verification date when moving older claims to a new page.
 4. Write and verify destinations first, then references, then shorten sources. Use `mem_delete` only for explicitly approved paths with a reason, after checking incoming links and the latest source. Keep the source if coverage is uncertain.
-5. On conflict, re-read and merge. Read back edits and check links. Report actual changes, warnings and unfinished work. For audits, use read-only `wiki-mem lint` if available and propose a scoped plan before editing. Never edit `raw/`, `index.md` or `log.md`.
+5. On conflict, re-read and merge. Read back edits and check links. Report actual changes, warnings and unfinished work. For audits, use read-only `locus lint` if available and propose a scoped plan before editing. Never edit `raw/`, `index.md` or `log.md`.

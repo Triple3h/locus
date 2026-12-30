@@ -1,17 +1,21 @@
 {
-  "name": "wiki-mem",
+  "name": "locus",
   "version": "0.2.1",
   "description": "Lean, auditable, anti-bloat cross-harness agent memory backed by local Markdown wiki and deterministic facts.",
   "type": "module",
   "private": true,
   "bin": {
-    "wiki-mem": "./dist/wiki-mem"
+    "locus": "./dist/locus"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "bench:qa": "bun run benchmarks/qa.ts",
+    "bench:coding": "bun run benchmarks/coding.ts",
+    "bench:locomo": "bun run benchmarks/locomo.ts",
+    "bench:longmemeval": "bun run benchmarks/longmemeval.ts",
     "build:ui": "bun run scripts/build-ui.ts",
-    "build": "bun run build:ui && bun build --compile src/cli.ts --outfile dist/wiki-mem",
+    "build": "bun run build:ui && bun build --compile src/cli.ts --outfile dist/locus",
     "build:node": "bun run build:ui && tsc -p tsconfig.build.json",
     "dev": "bun run src/cli.ts"
   },

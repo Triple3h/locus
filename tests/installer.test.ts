@@ -26,14 +26,14 @@ import { installQoder } from "../src/installer/qoder.js";
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-inst-"): string {
+function makeTempDir(prefix = "locus-inst-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
 }
 
 function makeFakeBinary(dir: string): string {
-  const binPath = path.join(dir, "fake-wiki-mem");
+  const binPath = path.join(dir, "fake-locus");
   fs.writeFileSync(binPath, "#!/bin/sh\necho '{}'\n", "utf8");
   fs.chmodSync(binPath, 0o755);
   return binPath;
@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 describe("Codex lossless hooks.json & config.toml mergers", () => {
-  test("merges wiki-mem into existing Orca hooks.json idempotently without clobbering", () => {
+  test("merges locus into existing hooks.json idempotently without clobbering", () => {
     const existing = JSON.stringify(
       {
         hooks: {
@@ -56,9 +56,9 @@ describe("Codex lossless hooks.json & config.toml mergers", () => {
               hooks: [
                 {
                   type: "command",
-                  command: ": orca-agent-hook-form=2; /bin/sh orca.sh",
+                  command: ": existing-hook; /bin/sh existing.sh",
                   timeout: 10,
-                  statusMessage: "Reporting status to Orca",
+                  statusMessage: "Reporting status to ExistingHook",
                 },
               ],
             },
@@ -68,9 +68,9 @@ describe("Codex lossless hooks.json & config.toml mergers", () => {
               hooks: [
                 {
                   type: "command",
-                  command: ": orca-agent-hook-form=2; /bin/sh orca.sh",
+                  command: ": existing-hook; /bin/sh existing.sh",
                   timeout: 10,
-                  statusMessage: "Reporting status to Orca",
+                  statusMessage: "Reporting status to ExistingHook",
                 },
               ],
             },
@@ -80,9 +80,9 @@ describe("Codex lossless hooks.json & config.toml mergers", () => {
               hooks: [
                 {
                   type: "command",
-                  command: ": orca-agent-hook-form=2; /bin/sh orca.sh",
+                  command: ": existing-hook; /bin/sh existing.sh",
                   timeout: 10,
-                  statusMessage: "Reporting status to Orca",
+                  statusMessage: "Reporting status to ExistingHook",
                 },
               ],
             },
@@ -93,66 +93,66 @@ describe("Codex lossless hooks.json & config.toml mergers", () => {
       2,
     );
 
-    const first = mergeCodexHooksJson(existing, "/Users/test/.wiki-mem/bin/wiki-mem");
+    const first = mergeCodexHooksJson(existing, "/Users/test/.locus/bin/locus");
     expect(first.changed).toBe(true);
     const parsed = JSON.parse(first.content);
     expect(parsed.hooks.SessionStart.length).toBe(2);
-    expect(parsed.hooks.SessionStart[0].hooks[0].statusMessage).toBe("Reporting status to Orca");
+    expect(parsed.hooks.SessionStart[0].hooks[0].statusMessage).toBe("Reporting status to ExistingHook");
     expect(parsed.hooks.SessionStart[1].hooks[0].command).toContain(
-      "/Users/test/.wiki-mem/bin/wiki-mem hook --harness codex --event session-start",
+      "/Users/test/.locus/bin/locus hook --harness codex --event session-start",
     );
     expect(parsed.hooks.PostToolUse.length).toBe(2);
     expect(parsed.hooks.Stop.length).toBe(1);
 
     // Second merge with same binary is strictly idempotent
-    const second = mergeCodexHooksJson(first.content, "/Users/test/.wiki-mem/bin/wiki-mem");
+    const second = mergeCodexHooksJson(first.content, "/Users/test/.locus/bin/locus");
     expect(second.changed).toBe(false);
     expect(second.content).toBe(first.content);
 
     // Updating binary path replaces in place without creating duplicates
-    const updated = mergeCodexHooksJson(first.content, "/opt/bin/wiki-mem");
+    const updated = mergeCodexHooksJson(first.content, "/opt/bin/locus");
     expect(updated.changed).toBe(true);
     const parsedUpdated = JSON.parse(updated.content);
     expect(parsedUpdated.hooks.SessionStart.length).toBe(2);
-    expect(parsedUpdated.hooks.SessionStart[1].hooks[0].command).toContain("/opt/bin/wiki-mem");
+    expect(parsedUpdated.hooks.SessionStart[1].hooks[0].command).toContain("/opt/bin/locus");
 
-    // Clean removal restores only Orca hooks
+    // Clean removal restores only existing hooks
     const removed = removeCodexHooksJson(updated.content);
     expect(removed.changed).toBe(true);
     const parsedRemoved = JSON.parse(removed.content);
     expect(parsedRemoved.hooks.SessionStart.length).toBe(1);
     expect(parsedRemoved.hooks.PostToolUse.length).toBe(1);
     expect(parsedRemoved.hooks.SessionStart[0].hooks[0].statusMessage).toBe(
-      "Reporting status to Orca",
+      "Reporting status to ExistingHook",
     );
   });
 
-  test("merges [mcp_servers.wiki_mem] into config.toml idempotently and preserves sibling tables", () => {
-    const existing = `[mcp_servers.magpie]
-url = "http://127.0.0.1:3425/mcp/magpie/hub/codex"
+  test("merges [mcp_servers.locus] into config.toml idempotently and preserves sibling tables", () => {
+    const existing = `[mcp_servers.existing_mcp]
+url = "http://127.0.0.1:3425/mcp/existing_mcp/hub/codex"
 
 [mcp_servers.node_repl]
 command = "/usr/local/bin/node_repl"
 `;
-    const first = mergeCodexMcpToml(existing, "/Users/test/.wiki-mem/bin/wiki-mem");
+    const first = mergeCodexMcpToml(existing, "/Users/test/.locus/bin/locus");
     expect(first.changed).toBe(true);
-    expect(first.content).toContain('[mcp_servers.magpie]');
+    expect(first.content).toContain('[mcp_servers.existing_mcp]');
     expect(first.content).toContain('[mcp_servers.node_repl]');
-    expect(first.content).toContain('[mcp_servers.wiki_mem]');
-    expect(first.content).toContain('command = "/Users/test/.wiki-mem/bin/wiki-mem"');
+    expect(first.content).toContain('[mcp_servers.locus]');
+    expect(first.content).toContain('command = "/Users/test/.locus/bin/locus"');
 
-    const second = mergeCodexMcpToml(first.content, "/Users/test/.wiki-mem/bin/wiki-mem");
+    const second = mergeCodexMcpToml(first.content, "/Users/test/.locus/bin/locus");
     expect(second.changed).toBe(false);
 
-    const updated = mergeCodexMcpToml(first.content, "/opt/wiki-mem");
+    const updated = mergeCodexMcpToml(first.content, "/opt/locus");
     expect(updated.changed).toBe(true);
-    expect(updated.content.match(/\[mcp_servers\.wiki_mem\]/g)?.length).toBe(1);
-    expect(updated.content).toContain('command = "/opt/wiki-mem"');
+    expect(updated.content.match(/\[mcp_servers\.locus\]/g)?.length).toBe(1);
+    expect(updated.content).toContain('command = "/opt/locus"');
 
     const removed = removeCodexMcpToml(updated.content);
     expect(removed.changed).toBe(true);
-    expect(removed.content).not.toContain("[mcp_servers.wiki_mem]");
-    expect(removed.content).toContain("[mcp_servers.magpie]");
+    expect(removed.content).not.toContain("[mcp_servers.locus]");
+    expect(removed.content).toContain("[mcp_servers.existing_mcp]");
     expect(removed.content).toContain("[mcp_servers.node_repl]");
   });
 });
@@ -161,7 +161,7 @@ describe("harness bundle generators, isolated install & doctor", () => {
   test("generates compliant Antigravity, Qoder, and Codex bundles and verifies with doctor", () => {
     const root = makeTempDir();
     const homeDir = path.join(root, "home");
-    const wikiDir = path.join(homeDir, ".wiki-mem");
+    const wikiDir = path.join(homeDir, ".locus");
     const distDir = path.join(root, "dist");
     const binPath = makeFakeBinary(root);
     const repoRoot = path.resolve(import.meta.dir, "..");
@@ -172,12 +172,12 @@ describe("harness bundle generators, isolated install & doctor", () => {
     fs.mkdirSync(path.join(homeDir, ".codex"), { recursive: true });
     fs.writeFileSync(
       path.join(homeDir, ".codex", "hooks.json"),
-      JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command: "orca" }] }] } }),
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command: "existing-hook" }] }] } }),
       "utf8",
     );
     fs.writeFileSync(
       path.join(homeDir, ".codex", "config.toml"),
-      '[mcp_servers.magpie]\nurl = "http://localhost"\n',
+      '[mcp_servers.existing_mcp]\nurl = "http://localhost"\n',
       "utf8",
     );
 
@@ -207,26 +207,26 @@ describe("harness bundle generators, isolated install & doctor", () => {
     for (const key of Object.keys(agyPluginJson)) {
       expect(allowedTopLevel.has(key)).toBe(true);
     }
-    expect(agyPluginJson.displayName).toBe("WikiMem");
+    expect(agyPluginJson.displayName).toBe("Locus");
     expect(agyPluginJson.logo).toBe("assets/logo.svg");
     expect(fs.existsSync(path.join(agy.installedDir!, "assets", "logo.svg"))).toBe(true);
     expect(agy.files).toContain("rules/AGENTS.md");
     const rule = fs.readFileSync(path.join(agy.installedDir!, "rules", "AGENTS.md"), "utf8");
     expect(rule.trim().split("\n")).toHaveLength(2);
-    expect(rule).toContain("WikiMem");
+    expect(rule).toContain("Locus");
     expect(rule).toContain("request or approval");
     expect(fs.readFileSync(path.join(agy.bundleDir!, "rules", "AGENTS.md"), "utf8")).toBe(rule);
     const agyHooks = JSON.parse(
       fs.readFileSync(path.join(agy.installedDir!, "hooks.json"), "utf8"),
     );
-    expect(agyHooks["wiki-mem-facts"].SessionStart.length).toBe(1);
-    expect(agyHooks["wiki-mem-facts"].PostToolUse).toBeUndefined();
+    expect(agyHooks["locus-facts"].SessionStart.length).toBe(1);
+    expect(agyHooks["locus-facts"].PostToolUse).toBeUndefined();
 
     const agyMcp = JSON.parse(
       fs.readFileSync(path.join(agy.installedDir!, "mcp_config.json"), "utf8"),
     );
-    expect(agyMcp.mcpServers["wiki-mem"].command).toBe("/usr/bin/env");
-    expect(agyMcp.mcpServers["wiki-mem"].args[0]).toBe("${PLUGIN_ROOT}/bin/wiki-mem");
+    expect(agyMcp.mcpServers["locus"].command).toBe("/usr/bin/env");
+    expect(agyMcp.mcpServers["locus"].args[0]).toBe("${PLUGIN_ROOT}/bin/locus");
 
     // 2. Qoder bundle-only
     const qoder = installQoder({
@@ -245,6 +245,16 @@ describe("harness bundle generators, isolated install & doctor", () => {
     expect(qoderPluginJson.logo).toBe("./assets/logo.svg");
     expect(qoderPluginJson.keywords).toContain("mcp-app");
     expect(qoderPluginJson.mcpServers).toBe("./.mcp.json");
+    const qoderHooksJson = JSON.parse(
+      fs.readFileSync(path.join(qoder.bundleDir, "hooks", "hooks.json"), "utf8"),
+    );
+    expect(qoderHooksJson.hooks.PostToolUseFailure[0].hooks[0].args).toEqual([
+      "hook",
+      "--harness",
+      "qoder",
+      "--event",
+      "post-tool-use-failure",
+    ]);
 
     // 3. Codex full isolated install (fallback when codex CLI is absent)
     const codex = installCodex({
@@ -267,7 +277,7 @@ describe("harness bundle generators, isolated install & doctor", () => {
       fs.existsSync(path.join(wikiDir, "codex-marketplace", ".agents", "plugins", "marketplace.json")),
     ).toBe(true);
     expect(
-      fs.existsSync(path.join(wikiDir, "codex-marketplace", "plugins", "wiki-mem", ".mcp.json")),
+      fs.existsSync(path.join(wikiDir, "codex-marketplace", "plugins", "locus", ".mcp.json")),
     ).toBe(true);
 
     // 4. Doctor checks isolated homeDir
@@ -288,21 +298,21 @@ describe("harness bundle generators, isolated install & doctor", () => {
   test("installs Codex as a native plugin via codex CLI and cleans up legacy standalone MCP/Skill", () => {
     const root = makeTempDir();
     const homeDir = path.join(root, "home");
-    const wikiDir = path.join(homeDir, ".wiki-mem");
+    const wikiDir = path.join(homeDir, ".locus");
     const binPath = makeFakeBinary(root);
     const repoRoot = path.resolve(import.meta.dir, "..");
     new WikiEngine(wikiDir).init();
 
     // Seed legacy standalone Codex MCP + Skill
-    fs.mkdirSync(path.join(homeDir, ".codex", "skills", "wiki-mem"), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, ".codex", "skills", "locus"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".codex", "skills", "wiki-mem", "SKILL.md"),
+      path.join(homeDir, ".codex", "skills", "locus", "SKILL.md"),
       "legacy skill",
       "utf8",
     );
     fs.writeFileSync(
       path.join(homeDir, ".codex", "config.toml"),
-      `[mcp_servers.magpie]\nurl = "http://localhost"\n\n[mcp_servers.wiki_mem]\ncommand = "/old/wiki-mem"\nargs = ["mcp"]\n`,
+      `[mcp_servers.existing_mcp]\nurl = "http://localhost"\n\n[mcp_servers.locus]\ncommand = "/old/locus"\nargs = ["mcp"]\n`,
       "utf8",
     );
 
@@ -322,7 +332,7 @@ describe("harness bundle generators, isolated install & doctor", () => {
           `)\r\n` +
           `if "%1"=="plugin" if "%2"=="remove" exit /b 0\r\n` +
           `if "%1"=="plugin" if "%2"=="add" (\r\n` +
-          `  mkdir "%CODEX_HOME%\\plugins\\cache\\${CODEX_MARKETPLACE_NAME}\\wiki-mem\\0.2.1" 2>nul\r\n` +
+          `  mkdir "%CODEX_HOME%\\plugins\\cache\\${CODEX_MARKETPLACE_NAME}\\locus\\0.2.1" 2>nul\r\n` +
           `  >> "%CODEX_HOME%\\config.toml" echo.\r\n` +
           `  >> "%CODEX_HOME%\\config.toml" echo [plugins."${CODEX_PLUGIN_SELECTOR}"]\r\n` +
           `  >> "%CODEX_HOME%\\config.toml" echo enabled = true\r\n` +
@@ -346,7 +356,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "remove" ]; then
   exit 0
 fi
 if [ "$1" = "plugin" ] && [ "$2" = "add" ]; then
-  mkdir -p "$CODEX_HOME/plugins/cache/${CODEX_MARKETPLACE_NAME}/wiki-mem/0.2.1"
+  mkdir -p "$CODEX_HOME/plugins/cache/${CODEX_MARKETPLACE_NAME}/locus/0.2.1"
   printf '\\n[plugins."${CODEX_PLUGIN_SELECTOR}"]\\nenabled = true\\n' >> "$CODEX_HOME/config.toml"
   exit 0
 fi
@@ -370,11 +380,11 @@ exit 1
       removedStandaloneMcp: true,
       removedStandaloneSkill: true,
     });
-    expect(fs.existsSync(path.join(homeDir, ".codex", "skills", "wiki-mem"))).toBe(false);
+    expect(fs.existsSync(path.join(homeDir, ".codex", "skills", "locus"))).toBe(false);
 
     const toml = fs.readFileSync(path.join(homeDir, ".codex", "config.toml"), "utf8");
-    expect(toml).toContain("[mcp_servers.magpie]");
-    expect(toml).not.toContain("[mcp_servers.wiki_mem]");
+    expect(toml).toContain("[mcp_servers.existing_mcp]");
+    expect(toml).not.toContain("[mcp_servers.locus]");
     expect(toml).toContain(`[plugins."${CODEX_PLUGIN_SELECTOR}"]`);
 
     const doctor = runDoctor({ rootDir: wikiDir, homeDir, qoderBin: "nonexistent-qoder-bin" });
@@ -386,13 +396,13 @@ exit 1
   test("losslessly merges CodeBuddy & WorkBuddy configs, auto-detects ~/.workbuddy, and verifies with doctor", () => {
     const root = makeTempDir();
     const homeDir = path.join(root, "home");
-    const wikiDir = path.join(homeDir, ".wiki-mem");
+    const wikiDir = path.join(homeDir, ".locus");
     const distDir = path.join(root, "dist");
     const binPath = makeFakeBinary(root);
     const repoRoot = path.resolve(import.meta.dir, "..");
     new WikiEngine(wikiDir).init();
 
-    // Seed existing ~/.codebuddy and ~/.workbuddy configs (like real host with magpie + tokentracker)
+    // Seed existing ~/.codebuddy and ~/.workbuddy configs (like real host with existing_mcp + other hooks)
     for (const [dirName, source] of [
       [".codebuddy", "codebuddy"],
       [".workbuddy", "workbuddy"],
@@ -404,7 +414,7 @@ exit 1
         JSON.stringify(
           {
             mcpServers: {
-              magpie: { type: "http", url: `http://127.0.0.1:3425/mcp/magpie/hub/${source}` },
+              existing_mcp: { type: "http", url: `http://127.0.0.1:3425/mcp/existing_mcp/hub/${source}` },
             },
           },
           null,
@@ -432,9 +442,9 @@ exit 1
 
     // Unit-check lossless merger & removal helpers
     const existingSettings = fs.readFileSync(path.join(homeDir, ".codebuddy", "settings.json"), "utf8");
-    const merged1 = mergeCodebuddySettingsJson(existingSettings, "/opt/bin/wiki-mem", "codebuddy", "darwin");
+    const merged1 = mergeCodebuddySettingsJson(existingSettings, "/opt/bin/locus", "codebuddy", "darwin");
     expect(merged1.changed).toBe(true);
-    const merged2 = mergeCodebuddySettingsJson(merged1.content, "/opt/bin/wiki-mem", "codebuddy", "darwin");
+    const merged2 = mergeCodebuddySettingsJson(merged1.content, "/opt/bin/locus", "codebuddy", "darwin");
     expect(merged2.changed).toBe(false);
     const removedHooks = removeCodebuddySettingsHooksJson(merged1.content);
     expect(removedHooks.changed).toBe(true);
@@ -443,14 +453,14 @@ exit 1
     expect(parsedRemovedHooks.hooks.SessionStart.length).toBe(0);
 
     const existingMcp = fs.readFileSync(path.join(homeDir, ".codebuddy", "mcp.json"), "utf8");
-    const mcpMerged1 = mergeCodebuddyMcpJson(existingMcp, "/opt/bin/wiki-mem", "codebuddy");
+    const mcpMerged1 = mergeCodebuddyMcpJson(existingMcp, "/opt/bin/locus", "codebuddy");
     expect(mcpMerged1.changed).toBe(true);
-    const mcpMerged2 = mergeCodebuddyMcpJson(mcpMerged1.content, "/opt/bin/wiki-mem", "codebuddy");
+    const mcpMerged2 = mergeCodebuddyMcpJson(mcpMerged1.content, "/opt/bin/locus", "codebuddy");
     expect(mcpMerged2.changed).toBe(false);
     const removedMcp = removeCodebuddyMcpJson(mcpMerged1.content);
     expect(removedMcp.changed).toBe(true);
-    expect(JSON.parse(removedMcp.content).mcpServers.magpie).toBeDefined();
-    expect(JSON.parse(removedMcp.content).mcpServers["wiki-mem"]).toBeUndefined();
+    expect(JSON.parse(removedMcp.content).mcpServers.existing_mcp).toBeDefined();
+    expect(JSON.parse(removedMcp.content).mcpServers["locus"]).toBeUndefined();
 
     // Auto install should configure BOTH ~/.codebuddy and ~/.workbuddy plus optional bundle
     const res = installCodebuddy({
@@ -475,8 +485,8 @@ exit 1
       expect(fs.existsSync(target.skillPath)).toBe(true);
 
       const mcp = JSON.parse(fs.readFileSync(target.mcpPath, "utf8"));
-      expect(mcp.mcpServers.magpie).toBeDefined();
-      expect(mcp.mcpServers["wiki-mem"].args).toEqual(["mcp", "--source", target.variant]);
+      expect(mcp.mcpServers.existing_mcp).toBeDefined();
+      expect(mcp.mcpServers["locus"].args).toEqual(["mcp", "--source", target.variant]);
 
       const settings = JSON.parse(fs.readFileSync(target.settingsPath, "utf8"));
       expect(settings.enabledPlugins["docx@codebuddy-plugins-official"]).toBe(true);
@@ -511,13 +521,13 @@ exit 1
   test("generates Windows (.exe) configs for Antigravity, Codex, Qoder, CodeBuddy and validates via doctor", () => {
     const root = makeTempDir();
     const homeDir = path.join(root, "home");
-    const wikiDir = path.join(homeDir, ".wiki-mem");
+    const wikiDir = path.join(homeDir, ".locus");
     const distDir = path.join(root, "dist");
     const binPath = makeFakeBinary(root);
     const repoRoot = path.resolve(import.meta.dir, "..");
     new WikiEngine(wikiDir).init();
 
-    // Antigravity on Windows: no /usr/bin/env, uses bin/wiki-mem.exe + direct command + .\bin\wiki-mem.exe hook
+    // Antigravity on Windows: no /usr/bin/env, uses bin/locus.exe + direct command + .\bin\locus.exe hook
     const agy = installAntigravity({
       binaryPath: binPath,
       repoRoot,
@@ -525,27 +535,27 @@ exit 1
       homeDir,
       platform: "win32",
     });
-    expect(fs.existsSync(path.join(agy.installedDir!, "bin", "wiki-mem.exe"))).toBe(true);
+    expect(fs.existsSync(path.join(agy.installedDir!, "bin", "locus.exe"))).toBe(true);
     const agyInstalledMcp = JSON.parse(
       fs.readFileSync(path.join(agy.installedDir!, "mcp_config.json"), "utf8"),
     );
-    expect(agyInstalledMcp.mcpServers["wiki-mem"].command).toContain("wiki-mem.exe");
-    expect(agyInstalledMcp.mcpServers["wiki-mem"].command).not.toBe("/usr/bin/env");
-    expect(agyInstalledMcp.mcpServers["wiki-mem"].args).toEqual(["mcp", "--source", "antigravity"]);
+    expect(agyInstalledMcp.mcpServers["locus"].command).toContain("locus.exe");
+    expect(agyInstalledMcp.mcpServers["locus"].command).not.toBe("/usr/bin/env");
+    expect(agyInstalledMcp.mcpServers["locus"].args).toEqual(["mcp", "--source", "antigravity"]);
     expect(fs.existsSync(path.join(distDir, "antigravity-win", "rules", "AGENTS.md"))).toBe(true);
 
     const agyPortableMcp = JSON.parse(
       fs.readFileSync(path.join(distDir, "antigravity-win", "mcp_config.json"), "utf8"),
     );
-    expect(agyPortableMcp.mcpServers["wiki-mem"].command).toBe("cmd.exe");
-    expect(agyPortableMcp.mcpServers["wiki-mem"].args[1]).toBe("${PLUGIN_ROOT}\\bin\\wiki-mem.exe");
+    expect(agyPortableMcp.mcpServers["locus"].command).toBe("cmd.exe");
+    expect(agyPortableMcp.mcpServers["locus"].args[1]).toBe("${PLUGIN_ROOT}\\bin\\locus.exe");
 
     const agyHooks = JSON.parse(fs.readFileSync(path.join(agy.installedDir!, "hooks.json"), "utf8"));
-    expect(agyHooks["wiki-mem-facts"].SessionStart[0].command).toBe(
-      ".\\bin\\wiki-mem.exe hook --harness antigravity --event session-start",
+    expect(agyHooks["locus-facts"].SessionStart[0].command).toBe(
+      ".\\bin\\locus.exe hook --harness antigravity --event session-start",
     );
 
-    // Codex on Windows: uses wiki-mem.exe and preserves backslashes in hooks without escaping them
+    // Codex on Windows: uses locus.exe and preserves backslashes in hooks without escaping them
     const codex = installCodex({
       binaryPath: binPath,
       repoRoot,
@@ -554,13 +564,13 @@ exit 1
       codexBin: "nonexistent-codex-bin",
       platform: "win32",
     });
-    expect(fs.existsSync(path.join(wikiDir, "bin", "wiki-mem.exe"))).toBe(true);
+    expect(fs.existsSync(path.join(wikiDir, "bin", "locus.exe"))).toBe(true);
     const codexHooksRaw = fs.readFileSync(codex.hooksPath!, "utf8");
     const codexHooksParsed = JSON.parse(codexHooksRaw);
     expect(codexHooksParsed.hooks.SessionStart[0].hooks[0].command).toMatch(
-      /wiki-mem\.exe"? hook --harness codex --event session-start/,
+      /locus\.exe"? hook --harness codex --event session-start/,
     );
-    // Re-merging on Windows is idempotent (regex matches wiki-mem.exe even when quoted)
+    // Re-merging on Windows is idempotent (regex matches locus.exe even when quoted)
     const codexReMerged = mergeCodexHooksJson(codexHooksRaw, codex.installedBinaryPath!, "win32");
     expect(codexReMerged.changed).toBe(false);
 
@@ -573,11 +583,11 @@ exit 1
       platform: "win32",
     });
     const qoderMcp = JSON.parse(fs.readFileSync(path.join(qoder.bundleDir, ".mcp.json"), "utf8"));
-    expect(qoderMcp.mcpServers["wiki-mem"].command).toBe("${QODER_PLUGIN_ROOT}/bin/wiki-mem.exe");
+    expect(qoderMcp.mcpServers["locus"].command).toBe("${QODER_PLUGIN_ROOT}/bin/locus.exe");
 
     // CodeBuddy on Windows (including path with spaces to verify quoted command detection in doctor)
     const spacedHome = path.join(root, "John Doe");
-    const spacedWiki = path.join(spacedHome, ".wiki-mem");
+    const spacedWiki = path.join(spacedHome, ".locus");
     new WikiEngine(spacedWiki).init();
     const cb = installCodebuddy({
       binaryPath: binPath,
@@ -589,7 +599,7 @@ exit 1
     });
     const cbSettings = JSON.parse(fs.readFileSync(cb.targets[0]!.settingsPath, "utf8"));
     expect(cbSettings.hooks.SessionStart[0].hooks[0].command).toContain(
-      'wiki-mem.exe" hook --harness codebuddy --event session-start',
+      'locus.exe" hook --harness codebuddy --event session-start',
     );
     const spacedDoctor = runDoctor({
       rootDir: spacedWiki,
@@ -609,7 +619,7 @@ exit 1
       platform: "win32",
     });
 
-    // Doctor on Windows validates bin/wiki-mem.exe, Codex .exe hooks, and CodeBuddy
+    // Doctor on Windows validates bin/locus.exe, Codex .exe hooks, and CodeBuddy
     const doctor = runDoctor({
       rootDir: wikiDir,
       homeDir,
@@ -627,7 +637,7 @@ exit 1
     const emptyDir = makeTempDir("standalone-cwd-");
     const repoRoot = path.resolve(import.meta.dir, "..");
     const expectedSkill = fs.readFileSync(
-      path.join(repoRoot, "shared", "skills", "wiki-mem", "SKILL.md"),
+      path.join(repoRoot, "shared", "skills", "locus", "SKILL.md"),
       "utf8",
     );
     const expectedLogo = fs.readFileSync(path.join(repoRoot, "shared", "assets", "logo.svg"), "utf8");

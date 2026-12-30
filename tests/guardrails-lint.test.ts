@@ -6,7 +6,7 @@ import { WikiEngine } from "../src/core/engine.js";
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-lint-"): string {
+function makeTempDir(prefix = "locus-lint-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
@@ -41,20 +41,20 @@ describe("guardrails & lint", () => {
     engine.upsert({
       path: "facts/f1.md",
       title: "Maven Mirror Config",
-      summary: "Corp maven mirror",
+      summary: "Local maven mirror",
       content: "line 1",
     });
     engine.upsert({
       path: "facts/f2.md",
       title: "Docker Mirror Config",
-      summary: "Corp docker mirror",
+      summary: "Local docker mirror",
       content: "line 1",
     });
 
     // 3rd fact exceeds maxFacts=2 AND overlaps title with f1
     const f3 = engine.upsert({
       path: "facts/f3.md",
-      title: "Maven Mirror Corp",
+      title: "Maven Mirror Local",
       summary: "Another maven mirror",
       content: Array.from({ length: 20 }, (_, i) => `Line ${i}`).join("\n"),
     });

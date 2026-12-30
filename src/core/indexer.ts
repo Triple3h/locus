@@ -17,7 +17,7 @@ export function renderIndexMd(docs: WikiDoc[]): string {
   const wikis = sorted.filter((d) => d.kind === "wiki");
 
   const lines: string[] = [
-    "# wiki-mem Index",
+    "# Locus Index",
     "",
     "> Auto-generated from `facts/` and `wiki/`. Do not edit manually.",
     "",
@@ -91,7 +91,7 @@ export function appendLog(
   if (!fs.existsSync(logPath)) {
     fs.writeFileSync(
       logPath,
-      "# wiki-mem Audit Log\n\nAppend-only mutation history.\n\n",
+      "# Locus Audit Log\n\nAppend-only mutation history.\n\n",
       "utf8",
     );
   }

@@ -1,5 +1,5 @@
 export type HarnessName = "qoder" | "codex" | "antigravity" | "codebuddy" | "workbuddy";
-export type HookEventName = "session-start" | "post-tool-use";
+export type HookEventName = "session-start" | "post-tool-use" | "post-tool-use-failure";
 
 export interface NormalizedHookInput {
   harness: HarnessName;

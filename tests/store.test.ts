@@ -23,7 +23,7 @@ import {
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-store-"): string {
+function makeTempDir(prefix = "locus-store-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
@@ -41,7 +41,7 @@ describe("frontmatter", () => {
     const raw = `---
 id: fact-maven
 kind: fact
-title: "Internal Maven: Nexus [Corp]"
+title: "Local Maven: Mirror [Env]"
 summary: 'Settings & mirrors: internal only'
 tags:
   - java
@@ -56,19 +56,19 @@ updated_at: 2026-12-29
 
 # Body
 
-Use \`mvn -s ~/.m2/settings-corp.xml\`.
+Use \`mvn -s ~/.m2/settings.xml\`.
 `;
     const parsed = parseMarkdown(raw);
     expect(parsed.hasFrontmatter).toBe(true);
     expect(parsed.frontmatter.id).toBe("fact-maven");
-    expect(parsed.frontmatter.title).toBe("Internal Maven: Nexus [Corp]");
+    expect(parsed.frontmatter.title).toBe("Local Maven: Mirror [Env]");
     expect(parsed.frontmatter.summary).toBe("Settings & mirrors: internal only");
     expect(parsed.frontmatter.tags).toEqual(["java", "maven"]);
     expect(parsed.frontmatter.triggers).toEqual({
       files: ["pom.xml", "build.gradle.kts"],
       errorPatterns: ["Could not transfer artifact", "PKIX path building failed"],
     });
-    expect(parsed.body).toContain("Use `mvn -s ~/.m2/settings-corp.xml`.");
+    expect(parsed.body).toContain("Use `mvn -s ~/.m2/settings.xml`.");
   });
 
   test("round-trips serialized frontmatter losslessly", () => {
@@ -107,7 +107,7 @@ describe("store & path security", () => {
 
   test("blocks path traversal, absolute paths, raw/ writes, and symlink escapes", () => {
     const root = makeTempDir();
-    const outside = makeTempDir("wiki-mem-outside-");
+    const outside = makeTempDir("locus-outside-");
     const secretFile = path.join(outside, "secret.md");
     fs.writeFileSync(secretFile, "TOP SECRET", "utf8");
     initStore(root);
@@ -180,8 +180,8 @@ describe("store & path security", () => {
     writeDocFile(root, {
       path: "facts/maven.md",
       title: "Maven Mirror",
-      summary: "Corp Nexus settings",
-      content: "Use nexus.corp.local",
+      summary: "Local Maven settings",
+      content: "Use maven.local.example",
       meta: { tags: ["maven"] },
     });
     const del1 = softDeleteDocFile(root, "facts/maven.md", "temporary retire");
@@ -196,7 +196,7 @@ describe("store & path security", () => {
     expect(listed[0]?.conflictExists).toBe(false);
 
     const detail = getTrashItem(root, del1.trashPath, 30);
-    expect(detail?.body).toContain("nexus.corp.local");
+    expect(detail?.body).toContain("maven.local.example");
 
     // Path traversal or non-.trash paths are rejected
     expect(() => getTrashItem(root, "facts/maven.md", 30)).toThrow(PathSecurityError);
@@ -220,7 +220,7 @@ describe("store & path security", () => {
     expect(restoredCopy.restoredPath).toBe("facts/maven-restored.md");
     expect(restoredCopy.overwritten).toBe(false);
     expect(restoredCopy.doc.id).toBe("fact-maven-restored");
-    expect(getDoc(root, "facts/maven-restored.md")?.body).toContain("nexus.corp.local");
+    expect(getDoc(root, "facts/maven-restored.md")?.body).toContain("maven.local.example");
     expect(listTrashItems(root, 30)).toHaveLength(0);
 
     // Soft-delete two items: test single purge and emptyTrashDir(expiredOnly)

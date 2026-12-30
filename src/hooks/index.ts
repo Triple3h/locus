@@ -18,7 +18,11 @@ export function isHarnessName(value: string): value is HarnessName {
 }
 
 export function isHookEventName(value: string): value is HookEventName {
-  return value === "session-start" || value === "post-tool-use";
+  return (
+    value === "session-start" ||
+    value === "post-tool-use" ||
+    value === "post-tool-use-failure"
+  );
 }
 
 function safeParseJsonObject(raw: string): Record<string, unknown> | null {

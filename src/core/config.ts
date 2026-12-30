@@ -24,7 +24,7 @@ export function expandHome(inputPath: string): string {
 }
 
 export function resolveWikiDir(explicitDir?: string): string {
-  const raw = explicitDir?.trim() || process.env.WIKI_MEM_DIR?.trim() || "~/.wiki-mem";
+  const raw = explicitDir?.trim() || process.env.LOCUS_DIR?.trim() || "~/.locus";
   return path.resolve(expandHome(raw));
 }
 

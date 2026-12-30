@@ -14,7 +14,7 @@ import { handleHook } from "../src/hooks/index.js";
 
 const tmpDirs: string[] = [];
 
-function makeTempDir(prefix = "wiki-mem-hook-"): string {
+function makeTempDir(prefix = "locus-hook-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
   return dir;
@@ -40,7 +40,7 @@ describe("detector & <20ms latency", () => {
     engine.upsert({
       path: "facts/maven.md",
       title: "Internal Maven",
-      summary: "Corp Nexus",
+      summary: "Local Maven",
       content: "mvn settings",
       meta: {
         triggers: {
@@ -52,7 +52,7 @@ describe("detector & <20ms latency", () => {
     engine.upsert({
       path: "facts/dotnet.md",
       title: "Internal NuGet",
-      summary: "Corp NuGet feed",
+      summary: "Local NuGet feed",
       content: "nuget config",
       meta: {
         triggers: {
@@ -151,7 +151,7 @@ describe("detector & <20ms latency", () => {
     engine.upsert({
       path: "facts/maven.md",
       title: "Internal Maven",
-      summary: "Corp Nexus",
+      summary: "Local Maven",
       content: "mvn settings",
       meta: { triggers: { files: ["pom.xml"] } },
     });
@@ -257,7 +257,7 @@ describe("harness hook protocol adapters", () => {
       const start = () => JSON.parse(handleHook(harness, "session-start", JSON.stringify({ cwd }), root));
       const hint = start().hookSpecificOutput.additionalContext as string;
       expect(hint.split("\n")).toHaveLength(1);
-      expect(hint).toContain("WikiMem");
+      expect(hint).toContain("Locus");
       expect(hint).toContain("request or approval");
       expect(engine.list()).toHaveLength(0);
       expect(JSON.parse(handleHook(harness, "post-tool-use", '{"error":"retry"}', root))).toEqual({});
@@ -304,7 +304,7 @@ describe("harness hook protocol adapters", () => {
     engine.upsert({
       path: "facts/maven.md",
       title: "Internal Maven",
-      summary: "Nexus mirror",
+      summary: "Maven mirror",
       content: "mvn",
       meta: {
         triggers: {
@@ -392,7 +392,7 @@ describe("harness hook protocol adapters", () => {
     engine.upsert({
       path: "facts/maven.md",
       title: "Internal Maven",
-      summary: "Nexus mirror",
+      summary: "Maven mirror",
       content: "mvn",
       meta: {
         triggers: {
@@ -469,6 +469,270 @@ describe("harness hook protocol adapters", () => {
     expect(handleHook("qoder", "session-start", "{broken json", root)).toBe("{}");
   });
 
+  test("Qoder PostToolUseFailure, workspace_dirs, and Codex workspace_roots/workspace_cwd work", () => {
+    const root = makeTempDir();
+    const primaryWs = makeTempDir("ws-primary-");
+    const secondaryWs = makeTempDir("ws-secondary-");
+    const engine = new WikiEngine(root);
+    engine.init();
+
+    engine.upsert({
+      path: "wiki/waf-check.md",
+      title: "WAF SQL Prefix",
+      summary: "Empty reply block",
+      content: "use selCard-",
+      meta: {
+        invalidate_when: "WAF updated",
+        triggers: { errorPatterns: ["Empty reply from server"] },
+      },
+    });
+    engine.upsert({
+      path: "wiki/ext-apps.md",
+      title: "MCP Apps Entry",
+      summary: "Sidebar entry",
+      content: "use png icon",
+      meta: {
+        invalidate_when: "spec updated",
+        triggers: { deps: ["@modelcontextprotocol/ext-apps"] },
+      },
+    });
+    fs.writeFileSync(
+      path.join(secondaryWs, "package.json"),
+      JSON.stringify({ devDependencies: { "@modelcontextprotocol/ext-apps": "^2.2.0" } }),
+      "utf8",
+    );
+
+    // Qoder workspace_dirs detects secondary workspace root
+    const qoderStart = JSON.parse(
+      handleHook(
+        "qoder",
+        "session-start",
+        JSON.stringify({
+          session_id: "q-ws-1",
+          cwd: primaryWs,
+          workspace_dirs: [primaryWs, secondaryWs],
+        }),
+        root,
+      ),
+    );
+    expect(qoderStart.hookSpecificOutput?.additionalContext).toContain("wiki/ext-apps.md");
+
+    // Qoder PostToolUseFailure uses payload.error and returns hookEventName="PostToolUseFailure"
+    const qoderFail = JSON.parse(
+      handleHook(
+        "qoder",
+        "post-tool-use-failure",
+        JSON.stringify({
+          session_id: "q-fail-1",
+          cwd: primaryWs,
+          tool_name: "Bash",
+          error: "Exit code 52\ncurl: (52) Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(qoderFail.hookSpecificOutput?.hookEventName).toBe("PostToolUseFailure");
+    expect(qoderFail.hookSpecificOutput?.additionalContext).toContain("wiki/waf-check.md");
+
+    // Same session deduplicates across post-tool-use-failure and post-tool-use
+    const qoderDup = JSON.parse(
+      handleHook(
+        "qoder",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "q-fail-1",
+          cwd: primaryWs,
+          is_error: true,
+          tool_response: "curl: (52) Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(qoderDup).toEqual({});
+
+    // String tool_response without error flag stays silent
+    const qoderOk = JSON.parse(
+      handleHook(
+        "qoder",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "q-ok-1",
+          cwd: primaryWs,
+          tool_response: "docs mention Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(qoderOk).toEqual({});
+
+    // Codex workspace_roots + workspace_cwd detects secondary workspace root
+    const codexStart = JSON.parse(
+      handleHook(
+        "codex",
+        "session-start",
+        JSON.stringify({
+          session_id: "c-ws-1",
+          workspace_cwd: primaryWs,
+          workspace_roots: [primaryWs, secondaryWs],
+        }),
+        root,
+      ),
+    );
+    expect(codexStart.hookSpecificOutput?.additionalContext).toContain("wiki/ext-apps.md");
+
+    // Codex string tool_response triggers only when flagged as error
+    const codexOk = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-ok-1",
+          cwd: primaryWs,
+          tool_response: "Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(codexOk).toEqual({});
+
+    const codexErr = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-err-1",
+          cwd: primaryWs,
+          is_error: true,
+          tool_response: "curl: (52) Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(codexErr.hookSpecificOutput?.hookEventName).toBe("PostToolUse");
+    expect(codexErr.hookSpecificOutput?.additionalContext).toContain("wiki/waf-check.md");
+
+    // Codex 0.180.0 real wire shape: Bash PostToolUse sends bare string tool_response with no exit_code
+    const codexBareBashErr = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-bash-real-1",
+          cwd: primaryWs,
+          hook_event_name: "PostToolUse",
+          tool_name: "Bash",
+          tool_input: { command: "curl https://example.com" },
+          tool_response: "curl: (52) Empty reply from server\n",
+        }),
+        root,
+      ),
+    );
+    expect(codexBareBashErr.hookSpecificOutput?.hookEventName).toBe("PostToolUse");
+    expect(codexBareBashErr.hookSpecificOutput?.additionalContext).toContain("wiki/waf-check.md");
+
+    // Non-shell tool with bare string tool_response stays silent unless flagged as error
+    const codexBareReadOk = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-read-1",
+          cwd: primaryWs,
+          hook_event_name: "PostToolUse",
+          tool_name: "Read",
+          tool_response: "docs mention Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(codexBareReadOk).toEqual({});
+
+    // String tool_response with explicit exit_code 0 stays silent even on Bash
+    const codexBashExplicitOk = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-bash-ok-1",
+          cwd: primaryWs,
+          tool_name: "Bash",
+          exit_code: 0,
+          tool_response: "Empty reply from server",
+        }),
+        root,
+      ),
+    );
+    expect(codexBashExplicitOk).toEqual({});
+
+    // Codex code_mode exec tool_response (wrapped JSON line / input_text blocks)
+    const codexExecArrErr = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-exec-1",
+          cwd: primaryWs,
+          tool_response: [
+            { type: "input_text", text: "Script completed\nWall time 0.1 seconds\nOutput:\n" },
+            {
+              type: "input_text",
+              text: JSON.stringify({
+                chunk_id: "6bb18f",
+                wall_time_seconds: 0.001,
+                exit_code: 52,
+                output: "curl: (52) Empty reply from server\n",
+              }),
+            },
+          ],
+        }),
+        root,
+      ),
+    );
+    expect(codexExecArrErr.hookSpecificOutput?.additionalContext).toContain("wiki/waf-check.md");
+
+    // Same wrapped shape with exit_code 0 stays silent
+    const codexExecArrOk = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-exec-2",
+          cwd: primaryWs,
+          tool_response: [
+            { type: "input_text", text: "Script completed\nWall time 0.1 seconds\nOutput:\n" },
+            {
+              type: "input_text",
+              text: JSON.stringify({
+                chunk_id: "6bb18f",
+                wall_time_seconds: 0.001,
+                exit_code: 0,
+                output: "curl: (52) Empty reply from server\n",
+              }),
+            },
+          ],
+        }),
+        root,
+      ),
+    );
+    expect(codexExecArrOk).toEqual({});
+
+    // Stringified code_mode exec output containing exit_code 52 triggers
+    const codexExecStrErr = JSON.parse(
+      handleHook(
+        "codex",
+        "post-tool-use",
+        JSON.stringify({
+          session_id: "c-exec-3",
+          cwd: primaryWs,
+          tool_response:
+            'Script completed\nWall time 0.1 seconds\nOutput:\n{"chunk_id":"abc","exit_code":52,"output":"curl: (52) Empty reply from server\\n"}',
+        }),
+        root,
+      ),
+    );
+    expect(codexExecStrErr.hookSpecificOutput?.additionalContext).toContain("wiki/waf-check.md");
+  });
+
   test("CodeBuddy & WorkBuddy SessionStart and PostToolUse return hookSpecificOutput and deduplicate", () => {
     const root = makeTempDir();
     const ws = makeTempDir("ws-cb-");
@@ -478,7 +742,7 @@ describe("harness hook protocol adapters", () => {
     engine.upsert({
       path: "facts/maven.md",
       title: "Internal Maven",
-      summary: "Corp Nexus",
+      summary: "Local Maven",
       content: "mvn settings",
       meta: {
         triggers: {

@@ -42,7 +42,7 @@ export function createStyler(enabled: boolean) {
     cyan: wrap("36", "39"),
     white: wrap("37", "39"),
     inverse: wrap("7", "27"),
-    accent: wrap("1;36", "0"),
+    accent: wrap("1;38;5;166", "0"),
   };
 }
 
