@@ -2,10 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范与 [语义化版本（SemVer）](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.2.1] - 2026-12-30
 
-- 共用 Skill 支持首次验证后提议、按版本修订、链接和重构页面。保留五个基础 MCP 工具，用户要求或授权后才写入。
-- Antigravity 插件附带发现规则，Codex 和 Qoder 在 `balanced` 模式下通过会话启动提醒。空库也能触发建议。
+### Added
+- **检索与索引新鲜度元数据**：FTS5 缓存升级至 Schema v2，`wiki-mem search`、MCP `mem_search` 与 `mem_index` 新增返回 `invalidate_when`、`verified_at`、`updated_at` 及 `stale` 标记，便于在调用 `mem_get` 前判断知识是否适用或已过期。
+- **跨端主动发现提醒**：Antigravity 插件新增 `rules/AGENTS.md` 发现规则（同步纳入 `doctor` 检查），Codex 与 Qoder 在 `balanced` 模式下通过 `SessionStart` Hook 输出简短主动发现提醒，空库亦可触发。
+
+### Changed
+- **共用 Skill 维护指引升级**：支持首次验证后主动提议、按版本修订、跨页关联与重构；维持五个基础 MCP 工具不变，仍需用户要求或授权后才写入。
+
+### Fixed
+- **Qoder 侧边栏入口图标**：`mem_vault` 在 Qoder 下改用 `40x40` 透明单色 PNG 图标（`image/png`、`light`/`dark` 双主题，内置于单二进制），解决 SVG Data URI 回退为默认拼图图标并与原生线框风格不一致的问题。
+- **Codex 侧边栏全局入口**：为 Codex 的 `mem_vault` 补充 `"openai/ui": { entrypoints: [{ type: "global" }] }` 及 `resources/read` 显示模式元数据（`inline` / `fullscreen`，默认 `fullscreen`）。
 
 ## [0.2.0] - 2026-12-29
 

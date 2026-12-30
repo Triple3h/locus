@@ -31,7 +31,7 @@ curl -fsSL https://github.com/Triple3h/wiki-mem/releases/latest/download/install
 **按需指定端或版本**：
 
 ```bash
-./scripts/install.sh --version v0.2.0 --target antigravity,codex,codebuddy
+./scripts/install.sh --version v0.2.1 --target antigravity,codex,codebuddy
 ```
 
 ---

@@ -12,7 +12,7 @@ import { runDoctor } from "./installer/doctor.js";
 import { installQoder } from "./installer/qoder.js";
 import { WikiMcpServer } from "./mcp/server.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 
 const HELP_TEXT = `WikiMem (wiki-mem) v${VERSION}
 The local-first, anti-bloat memory layer for coding agents.

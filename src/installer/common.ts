@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { EMBEDDED_LOGO_SVG, EMBEDDED_SKILL_MD } from "./assets.generated.js";
 
-export const PLUGIN_VERSION = "0.2.0";
+export const PLUGIN_VERSION = "0.2.1";
 
 export const DEFAULT_SKILL_MD = EMBEDDED_SKILL_MD;
 

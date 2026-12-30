@@ -322,7 +322,7 @@ describe("harness bundle generators, isolated install & doctor", () => {
           `)\r\n` +
           `if "%1"=="plugin" if "%2"=="remove" exit /b 0\r\n` +
           `if "%1"=="plugin" if "%2"=="add" (\r\n` +
-          `  mkdir "%CODEX_HOME%\\plugins\\cache\\${CODEX_MARKETPLACE_NAME}\\wiki-mem\\0.2.0" 2>nul\r\n` +
+          `  mkdir "%CODEX_HOME%\\plugins\\cache\\${CODEX_MARKETPLACE_NAME}\\wiki-mem\\0.2.1" 2>nul\r\n` +
           `  >> "%CODEX_HOME%\\config.toml" echo.\r\n` +
           `  >> "%CODEX_HOME%\\config.toml" echo [plugins."${CODEX_PLUGIN_SELECTOR}"]\r\n` +
           `  >> "%CODEX_HOME%\\config.toml" echo enabled = true\r\n` +
@@ -346,7 +346,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "remove" ]; then
   exit 0
 fi
 if [ "$1" = "plugin" ] && [ "$2" = "add" ]; then
-  mkdir -p "$CODEX_HOME/plugins/cache/${CODEX_MARKETPLACE_NAME}/wiki-mem/0.2.0"
+  mkdir -p "$CODEX_HOME/plugins/cache/${CODEX_MARKETPLACE_NAME}/wiki-mem/0.2.1"
   printf '\\n[plugins."${CODEX_PLUGIN_SELECTOR}"]\\nenabled = true\\n' >> "$CODEX_HOME/config.toml"
   exit 0
 fi

@@ -18,7 +18,7 @@
     <a href="./CHANGELOG.md">Changelog</a>
   </p>
   <p>
-    <code>v0.2.0</code> &nbsp;·&nbsp; <code>macOS / Windows / Linux</code> &nbsp;·&nbsp; <code>Single Binary</code> &nbsp;·&nbsp; <code>&lt;20ms Hooks</code> &nbsp;·&nbsp; <code>Zero Cloud</code>
+    <code>v0.2.1</code> &nbsp;·&nbsp; <code>macOS / Windows / Linux</code> &nbsp;·&nbsp; <code>Single Binary</code> &nbsp;·&nbsp; <code>&lt;20ms Hooks</code> &nbsp;·&nbsp; <code>Zero Cloud</code>
   </p>
   <br />
 </div>
@@ -104,7 +104,7 @@ bun install && bun run build && ./dist/wiki-mem install all
 
 ```text
 $ wiki-mem status
-WikiMem v0.2.0 — Local-First Agent Memory
+WikiMem v0.2.1 — Local-First Agent Memory
 Vault      ~/.wiki-mem ✓
 Facts      [####........] 6/20
 Wiki       [###.........] 14/60  (Raw: 2)

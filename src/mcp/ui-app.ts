@@ -13,6 +13,10 @@ import type {
   UpsertMetaInput,
   WikiDoc,
 } from "../core/types.js";
+import {
+  EMBEDDED_QODER_ICON_DARK_PNG_BASE64,
+  EMBEDDED_QODER_ICON_LIGHT_PNG_BASE64,
+} from "../installer/assets.generated.js";
 import { VAULT_UI_HTML } from "./ui-bundle.generated.js";
 
 export const VAULT_UI_URI = "ui://wiki-mem/vault.html";
@@ -47,6 +51,21 @@ export const VAULT_TOOL_ICONS = [
   { src: svgDataUrl(VAULT_ICON_DARK_SVG), mimeType: "image/svg+xml", sizes: ["40x40"], theme: "dark" },
 ] as const;
 
+export const QODER_VAULT_TOOL_ICONS = [
+  {
+    src: `data:image/png;base64,${EMBEDDED_QODER_ICON_LIGHT_PNG_BASE64}`,
+    mimeType: "image/png",
+    sizes: ["40x40"],
+    theme: "light",
+  },
+  {
+    src: `data:image/png;base64,${EMBEDDED_QODER_ICON_DARK_PNG_BASE64}`,
+    mimeType: "image/png",
+    sizes: ["40x40"],
+    theme: "dark",
+  },
+] as const;
+
 export const MCP_UI_RESOURCES = [
   {
     uri: VAULT_UI_URI,
@@ -74,6 +93,17 @@ export function getUiResourceReadMeta(source: string): Record<string, unknown> {
       },
     };
   }
+  if (source === "codex") {
+    return {
+      ui: {
+        prefersBorder: false,
+      },
+      "openai/ui": {
+        availableDisplayModes: ["inline", "fullscreen"],
+        preferredDisplayMode: "fullscreen",
+      },
+    };
+  }
   return {
     ui: {
       prefersBorder: false,
@@ -87,7 +117,7 @@ export function getUiToolsForSource(source: string): ReadonlyArray<Record<string
     return [
       {
         ...vaultTool,
-        icons: VAULT_TOOL_ICONS,
+        icons: QODER_VAULT_TOOL_ICONS,
         _meta: {
           ui: {
             resourceUri: VAULT_UI_URI,
@@ -121,6 +151,9 @@ export function getUiToolsForSource(source: string): ReadonlyArray<Record<string
           },
           "ui/resourceUri": VAULT_UI_URI,
           "openai/outputTemplate": VAULT_UI_URI,
+          "openai/ui": {
+            entrypoints: [{ type: "global" }],
+          },
         },
       },
       ...appOnlyTools.map((tool) => ({

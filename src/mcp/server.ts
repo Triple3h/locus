@@ -15,7 +15,7 @@ import {
 } from "./ui-app.js";
 
 const SERVER_NAME = "wiki-mem";
-const SERVER_VERSION = "0.2.0";
+const SERVER_VERSION = "0.2.1";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2025-11-25",
   "2025-06-18",

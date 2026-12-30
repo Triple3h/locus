@@ -452,7 +452,7 @@ describe("MCP server protocol & 5-tool contract", () => {
       listResp?.result as {
         tools: Array<{
           name: string;
-          icons?: Array<{ theme: string; src: string }>;
+          icons?: Array<{ theme: string; src: string; mimeType: string; sizes?: string[] }>;
           _meta?: Record<string, unknown>;
         }>;
       }
@@ -460,6 +460,11 @@ describe("MCP server protocol & 5-tool contract", () => {
     const vaultTool = tools.find((t) => t.name === "mem_vault");
     expect(vaultTool).toBeDefined();
     expect(vaultTool?.icons?.map((i) => i.theme)).toEqual(["light", "dark"]);
+    for (const icon of vaultTool?.icons ?? []) {
+      expect(icon.mimeType).toBe("image/png");
+      expect(icon.sizes).toEqual(["40x40"]);
+      expect(icon.src.startsWith("data:image/png;base64,")).toBe(true);
+    }
     expect(vaultTool?._meta?.ui).toEqual({
       resourceUri: "ui://wiki-mem/vault.html",
       visibility: ["app"],
@@ -628,6 +633,9 @@ describe("MCP server protocol & 5-tool contract", () => {
     expect(vaultTool?._meta?.ui).toEqual({ resourceUri: "ui://wiki-mem/vault.html" });
     expect(vaultTool?._meta?.["ui/resourceUri"]).toBe("ui://wiki-mem/vault.html");
     expect(vaultTool?._meta?.["openai/outputTemplate"]).toBe("ui://wiki-mem/vault.html");
+    expect(vaultTool?._meta?.["openai/ui"]).toEqual({
+      entrypoints: [{ type: "global" }],
+    });
     expect(vaultTool?._meta?.["com.google.antigravity/ui"]).toBeUndefined();
 
     const appOnlyTools = tools.filter((t) => t.name.startsWith("ui_"));
@@ -643,10 +651,16 @@ describe("MCP server protocol & 5-tool contract", () => {
       params: { uri: "ui://wiki-mem/vault.html" },
     });
     const html = (
-      readResp?.result as { contents: Array<{ mimeType: string; text: string }> }
+      readResp?.result as {
+        contents: Array<{ mimeType: string; text: string; _meta?: Record<string, unknown> }>;
+      }
     ).contents[0];
     expect(html?.mimeType).toBe("text/html;profile=mcp-app");
     expect(html?.text).toContain("<!doctype html>");
+    expect(html?._meta?.["openai/ui"]).toEqual({
+      availableDisplayModes: ["inline", "fullscreen"],
+      preferredDisplayMode: "fullscreen",
+    });
 
     // Explicit opt-out (--no-ui) keeps 5-tool lean mode
     const leanServer = new WikiMcpServer(root, "codex", { enableUi: false });

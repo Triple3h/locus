@@ -311,7 +311,7 @@ const STARTER_TEMPLATES: Record<string, Omit<EditorDraft, "mode">> = {
   },
 };
 
-const app = new App({ name: "WikiMem Vault", version: "0.2.0" }, {});
+const app = new App({ name: "WikiMem Vault", version: "0.2.1" }, {});
 const root = document.getElementById("app") as HTMLElement;
 let searchDebounce: number | undefined;
 let toastTimer: number | undefined;
