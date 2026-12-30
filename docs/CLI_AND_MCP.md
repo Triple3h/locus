@@ -46,6 +46,9 @@
 所有查询与诊断命令均支持 `--json` 机器可读输出与 `--dir <path>` 覆盖路径。
 
 ```bash
+wiki-mem [ui|tui|console] [--dir <path>] [--bin <path>]
+  # 在交互式 TTY 终端中打开轻量 TUI 控制台（非 TTY 下无参数退回打印帮助，显式 ui/tui/console 返回非零退出码）
+
 wiki-mem status [--dir <path>] [--json]
   # 一览 Vault 容量条、recallMode、FTS5 状态、最近审计日志与各端健康状态
 
@@ -73,6 +76,16 @@ wiki-mem mcp [--source <harness>] [--ui | --no-ui] [--dir <path>]
 wiki-mem hook --harness <qoder|codex|antigravity|codebuddy|workbuddy> --event <session-start|post-tool-use> [--dir <path>]
   # 供宿主生命周期调用的确定性 Hook 入口（异常一律 fail-open 返回 {}）
 ```
+
+### 交互式终端控制台（`wiki-mem` / `wiki-mem ui`）
+
+单二进制内置零外部运行时依赖的轻量 TUI 控制台，与各宿主内的 MCP Apps Vault UI 职责分工明确（终端管状态、探活与接入，MCP Apps 管图形化浏览与编辑）：
+
+- **首页仪表盘**：总览 Vault 初始化状态、Facts/Wiki 容量水位、Recall 模式、FTS5 状态、Lint 告警数、最近审计日志以及 5 端四态接入一览。
+- **`[h]` 接入 / 修复 Harness**：覆盖 Antigravity / Codex / Qoder / CodeBuddy / WorkBuddy，自动区分「已接入 / 待修复 / 已装未接 / 未检测到」，支持逐端一键接入或修复（展示改动文件、时间戳备份路径与重启/信任提示；CodeBuddy 与 WorkBuddy 互相隔离，未检测到目标端前会二次确认）。
+- **`[p]` 真实探活**：实测 Vault & FTS5 读取、MCP `initialize` + `tools/list` 握手（优先走已编译二进制 stdio 子进程）及 `SessionStart` Hook 往返耗时。
+- **`[m]` 浏览 / 搜索记忆**：支持 `/` 中英文检索、`p` 终端快览正文、`Enter` 调 `$VISUAL`/`$EDITOR` 或系统默认应用打开，并在保存后自动重建 `index.md` 与 FTS5。
+- **`[l]` Lint 与索引维护 / `[t]` 切换 Recall 模式**：原地查看告警、重建索引，或在 `balanced` 与 `strict` 间即时切换。
 
 ### 环境变量
 

@@ -102,6 +102,10 @@ bun install && bun run build && ./dist/wiki-mem install all
 
 ## At a Glance
 
+在终端中直接运行 `wiki-mem`（或 `wiki-mem ui` / `tui` / `console`）即可打开轻量交互式控制台：一眼查看 Vault 水位、5 端四态接入状态（已接入 / 待修复 / 已装未接 / 未检测到），一键接入或修复任意内置 Harness、运行 MCP/Hook/FTS5 真实探活、搜索并调默认编辑器打开记忆、执行 Lint 与切换 `recallMode`。
+
+非交互查看与脚本集成可继续使用 `wiki-mem status`：
+
 ```text
 $ wiki-mem status
 WikiMem v0.2.1 — Local-First Agent Memory
@@ -112,7 +116,7 @@ Recall     balanced (maxTopicHintChars=240) · FTS5 ✓ ready · Lint issues: 0
 Harnesses  antigravity ✓   codex ✓   codebuddy ✓   workbuddy ✓   qoder ✓
 ```
 
-所有 CLI 命令（`status` / `init` / `index` / `search` / `lint` / `install` / `doctor` / `mcp` / `hook`）均支持 `--json` 输出；完整命令参数、`config.json` 与 5 工具 MCP 契约见 [CLI 与 MCP 参考 →](./docs/CLI_AND_MCP.md)。
+所有 CLI 查询与维护命令（`status` / `init` / `index` / `search` / `lint` / `install` / `doctor` / `mcp` / `hook`）均保持非交互并支持 `--json` 输出；完整命令参数、`config.json` 与 5 工具 MCP 契约见 [CLI 与 MCP 参考 →](./docs/CLI_AND_MCP.md)。
 
 ---
 

@@ -11,6 +11,7 @@ import { installCodex } from "./installer/codex.js";
 import { runDoctor } from "./installer/doctor.js";
 import { installQoder } from "./installer/qoder.js";
 import { WikiMcpServer } from "./mcp/server.js";
+import { runTuiConsole } from "./tui/console.js";
 
 const VERSION = "0.2.1";
 
@@ -18,6 +19,7 @@ const HELP_TEXT = `WikiMem (wiki-mem) v${VERSION}
 The local-first, anti-bloat memory layer for coding agents.
 
 Usage:
+  wiki-mem [ui|tui|console] [--dir <path>] [--bin <path>]   (opens interactive TUI in TTY)
   wiki-mem status [--dir <path>] [--json]
   wiki-mem init [--dir <path>] [--with-examples] [--json]
   wiki-mem index [--dir <path>] [--kind fact|wiki|all] [--rebuild] [--json]
@@ -133,19 +135,51 @@ function renderCapacityBar(current: number, limit: number, width = 12): string {
   return `[${"#".repeat(filled)}${".".repeat(width - filled)}]`;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const parsed = parseArgv(process.argv.slice(2));
 
   if (parsed.flags.version) {
     console.log(VERSION);
     return;
   }
-  if (parsed.flags.help || !parsed.command) {
+  if (parsed.flags.help) {
     console.log(HELP_TEXT);
     return;
   }
 
   const rootDir = resolveWikiDir(getStringFlag(parsed.flags, "dir"));
+  const isInteractiveTty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+  if (!parsed.command) {
+    if (isInteractiveTty) {
+      await runTuiConsole({
+        version: VERSION,
+        rootDir,
+        binaryPath: getStringFlag(parsed.flags, "bin"),
+        repoRoot: process.cwd(),
+      });
+      return;
+    }
+    console.log(HELP_TEXT);
+    return;
+  }
+
+  if (parsed.command === "ui" || parsed.command === "tui" || parsed.command === "console") {
+    if (!isInteractiveTty) {
+      console.error(
+        "Interactive TUI console requires a TTY terminal. Use 'wiki-mem status', 'wiki-mem doctor', or 'wiki-mem install <harness>' in non-interactive shells.",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    await runTuiConsole({
+      version: VERSION,
+      rootDir,
+      binaryPath: getStringFlag(parsed.flags, "bin"),
+      repoRoot: process.cwd(),
+    });
+    return;
+  }
 
   if (parsed.command === "hook") {
     const harness = getStringFlag(parsed.flags, "harness") ?? "";
@@ -509,9 +543,7 @@ function main(): void {
   }
 }
 
-try {
-  main();
-} catch (err) {
+main().catch((err) => {
   console.error(`Error: ${(err as Error).message}`);
   process.exitCode = 1;
-}
+});
