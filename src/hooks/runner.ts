@@ -108,7 +108,7 @@ export function runHookLogic(
         hints.push(topicHint);
       }
       if (input.harness === "codex" || input.harness === "qoder") {
-        hints.push(DISCOVERY_REMINDER.replace("\n", " "));
+        hints.push(DISCOVERY_REMINDER.replace(/\s*\n+\s*/g, " ").trim());
       }
     }
 
